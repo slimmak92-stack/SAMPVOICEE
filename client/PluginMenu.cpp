@@ -429,6 +429,8 @@ void PluginMenu::Render() noexcept
                 // Common settings rendering...
                 // -------------------------------
 
+                ImGui::BeginChild("##commonScroll", ImVec2(0.f, 0.f), false);
+
                 ImGui::NewLine();
                 ImGui::PushFont(PluginMenu::pDescFont);
                 ImGui::Text(kTab1Desc1TitleText);
@@ -494,6 +496,59 @@ void PluginMenu::Render() noexcept
 
                 const auto rstBtnSize = ImGui::GetItemRectSize();
 
+                {
+                    VoiceHudConfig& hud = PluginConfig::GetHud();
+
+                    ImGui::NewLine();
+                    ImGui::PushFont(PluginMenu::pDescFont);
+                    ImGui::Text("Voice HUD");
+                    ImGui::Separator();
+                    ImGui::PopFont();
+                    ImGui::NewLine();
+
+                    const char* const hudStyles[] = { "Modern (status pill + mic icons)", "Classic list" };
+                    if (ImGui::BeginCombo("HUD style", hudStyles[hud.style]))
+                    {
+                        for (int i = 0; i < 2; ++i)
+                            if (ImGui::Selectable(hudStyles[i], hud.style == i)) hud.style = i;
+                        ImGui::EndCombo();
+                    }
+
+                    const char* const overheadModes[] = { "Speaker image", "Mic icon", "Off" };
+                    if (ImGui::BeginCombo("Icon above speaking players", overheadModes[hud.overheadIcon]))
+                    {
+                        for (int i = 0; i < 3; ++i)
+                            if (ImGui::Selectable(overheadModes[i], hud.overheadIcon == i)) hud.overheadIcon = i;
+                        ImGui::EndCombo();
+                    }
+
+                    if (hud.style == 0)
+                    {
+                        ImGui::Checkbox("Status pill (TALKING / MUTED / READY)", &hud.pill);
+                        if (hud.pill)
+                        {
+                            ImGui::Checkbox("Hide pill while idle", &hud.pillHideIdle);
+                            ImGui::Checkbox("Show channel name in pill", &hud.pillChannel);
+                        }
+                        ImGui::Checkbox("Mic icon on speaking players", &hud.showMic);
+                        ImGui::Checkbox("Show myself while I talk", &hud.showSelf);
+                        ImGui::Checkbox("Show player id", &hud.showId);
+                        ImGui::Checkbox("Show distance", &hud.showDistance);
+                        ImGui::Checkbox("Nearest speaker first", &hud.sortByDistance);
+                        ImGui::Checkbox("Dot color follows stream color", &hud.streamColorDot);
+
+                        ImGui::SliderInt("Max rows", &hud.maxRows, 1, 12);
+                        ImGui::SliderInt("Keep row after talking (ms)", &hud.lingerMs, 0, 3000);
+                        ImGui::SliderInt("Opacity (%)", &hud.opacity, 20, 100);
+                        ImGui::SliderFloat("HUD scale", &hud.scale, 0.6f, 2.0f);
+                        ImGui::SliderInt("HUD position X (%)", &hud.posX, 0, 95);
+                        ImGui::SliderInt("HUD position Y (%)", &hud.posY, 0, 95);
+
+                        if (ImGui::Button("Reset HUD"))
+                            PluginConfig::ResetHud();
+                    }
+                }
+
                 ImGui::NewLine();
                 ImGui::PushFont(PluginMenu::pDescFont);
                 ImGui::Text(kTab1Desc4TitleText);
@@ -509,6 +564,8 @@ void PluginMenu::Render() noexcept
                     Playback::SyncConfigs();
                     PluginMenu::SyncOptions();
                 }
+
+                ImGui::EndChild();
             } break;
             case 1:
             {

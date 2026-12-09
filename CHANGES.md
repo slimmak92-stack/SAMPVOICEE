@@ -1,3 +1,34 @@
+# SampVoice 3.1 (patched) - Voice HUD + server extras
+
+## Client (client/SpeakerList.*, PluginConfig.*, PluginMenu.cpp)
+- New "Modern" voice HUD (default), drawn after the look of the TALKING / Local overlay:
+  - Status pill: green mic + TALKING / red MUTED, NO MIC, orange MIC OFF / grey READY, with the current
+    channel name in a small red pill (e.g. "Local"). Optional: hide the pill while idle.
+  - One row per player who is speaking to you: dot (stream color), animated green MIC ICON, nickname,
+    [Channel] tags, optional (id) and distance in meters.
+  - Rows linger for a moment after the player stops (fade out), you appear in the list while you talk,
+    optional "nearest speaker first", max rows, opacity, scale and position in percent of the screen.
+  - Mic icon (vector, no PNG needed) over the head of players speaking through a local stream
+    (or the old speaker image, or off).
+- "Classic list" style is still available (menu: Voice HUD -> HUD style).
+- All of it is configurable in the plugin menu, first tab -> "Voice HUD". Settings are saved in a third optional
+  block at the end of svconfig.bin; files from earlier builds still load (HUD uses defaults).
+- tests/config_test.cpp covers the new block (round trip, old files, clamping of corrupt values).
+
+## Server (server/sampvoice_ext.inc, pure Pawn - no plugin rebuild, protocol unchanged)
+- Proximity channels per player: Whisper (V, 4 m) / Local (B, 20 m) / Shout (N, 50 m), named and colored so the HUD
+  shows them.
+- Radio frequencies: SvExt_RadioSet(playerid, freq) - same frequency = same channel, hold R to transmit.
+- Private calls: SvExt_CallStart(a, b) / SvExt_CallEnd(playerid), hold C to talk.
+- Timed mute: SvExt_MutePlayer(playerid, seconds) / SvExt_UnmutePlayer(playerid).
+- SvExt_SetRange, SvExt_CountListeners, OnVoiceTalkStart / OnVoiceTalkStop callbacks.
+- Hooks OnGameModeExit / OnPlayerConnect / OnPlayerDisconnect / OnPlayerActivationKey* automatically
+  (your own callbacks are still called). Keys, ranges and colors can be overridden with #define before #include.
+- server/sampvoice_ext_example.pwn shows the commands /radio /call /hangup /vmute /vrange.
+- Checked with the open.mp pawncc 3.10.11 compiler: no errors / warnings.
+
+Note: the Windows client was syntax-checked only (MinGW); build it with the GitHub workflow or Visual Studio.
+
 # SampVoice 3.1 (patched) - Voice Lab update
 
 Client only. Protocol and server plugin are unchanged (kVersion 11), nothing to update on the server.

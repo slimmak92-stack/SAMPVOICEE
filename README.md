@@ -17,6 +17,12 @@ English | [Русский](https://github.com/CyberMor/sampvoice/blob/master/REA
 * Binding a voice stream to game objects
 * And many more features...
 
+## Extras in this build
+* **Voice HUD** (client): status pill + speaker rows with mic icons, see `CHANGES.md`. Menu: first tab -> *Voice HUD*.
+* **sampvoice_ext.inc** (server, Pawn only): whisper / local / shout, radio frequencies, private calls, timed mute.
+  Copy `server/sampvoice_ext.inc` next to `sampvoice.inc` in your `pawno/include` and add
+  `#include <sampvoice_ext>` after `#include <sampvoice>`. Example: `server/sampvoice_ext_example.pwn`.
+
 ## Installation
 ---------------------------------
 For the plugin to work, it must be installed by the players and on the server. There is a client and server part of the plugin for this.

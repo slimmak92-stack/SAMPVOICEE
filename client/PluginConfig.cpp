@@ -13,7 +13,7 @@
 
 #include <util/Render.h>
 
-namespace { constexpr int kExtMagic = 0x31585445; constexpr int kExt2Magic = 0x32585445; }
+namespace { constexpr int kExtMagic = 0x31585445; constexpr int kExt2Magic = 0x32585445; constexpr int kExt3Magic = 0x33585445; }
 
 bool PluginConfig::Load(const std::string& configFilePath)
 {
@@ -117,6 +117,43 @@ bool PluginConfig::Load(const std::string& configFilePath)
         }
     }
 
+    // Third extension block (voice HUD), optional as well
+    if (loaded)
+    {
+        int magic3 { 0 };
+        VoiceHudConfig h;
+
+        if (configFile.read(reinterpret_cast<char*>(&magic3), sizeof(magic3)) && magic3 == kExt3Magic &&
+            configFile.read(reinterpret_cast<char*>(&h.style),          sizeof(h.style)) &&
+            configFile.read(reinterpret_cast<char*>(&h.pill),           sizeof(h.pill)) &&
+            configFile.read(reinterpret_cast<char*>(&h.pillHideIdle),   sizeof(h.pillHideIdle)) &&
+            configFile.read(reinterpret_cast<char*>(&h.pillChannel),    sizeof(h.pillChannel)) &&
+            configFile.read(reinterpret_cast<char*>(&h.showSelf),       sizeof(h.showSelf)) &&
+            configFile.read(reinterpret_cast<char*>(&h.showMic),        sizeof(h.showMic)) &&
+            configFile.read(reinterpret_cast<char*>(&h.showDistance),   sizeof(h.showDistance)) &&
+            configFile.read(reinterpret_cast<char*>(&h.showId),         sizeof(h.showId)) &&
+            configFile.read(reinterpret_cast<char*>(&h.sortByDistance), sizeof(h.sortByDistance)) &&
+            configFile.read(reinterpret_cast<char*>(&h.streamColorDot), sizeof(h.streamColorDot)) &&
+            configFile.read(reinterpret_cast<char*>(&h.overheadIcon),   sizeof(h.overheadIcon)) &&
+            configFile.read(reinterpret_cast<char*>(&h.maxRows),        sizeof(h.maxRows)) &&
+            configFile.read(reinterpret_cast<char*>(&h.posX),           sizeof(h.posX)) &&
+            configFile.read(reinterpret_cast<char*>(&h.posY),           sizeof(h.posY)) &&
+            configFile.read(reinterpret_cast<char*>(&h.scale),          sizeof(h.scale)) &&
+            configFile.read(reinterpret_cast<char*>(&h.opacity),        sizeof(h.opacity)) &&
+            configFile.read(reinterpret_cast<char*>(&h.lingerMs),       sizeof(h.lingerMs)))
+        {
+            h.style        = (h.style < 0 || h.style > 1) ? 0 : h.style;
+            h.overheadIcon = (h.overheadIcon < 0 || h.overheadIcon > 2) ? 1 : h.overheadIcon;
+            h.maxRows      = h.maxRows < 1 ? 1 : (h.maxRows > 12 ? 12 : h.maxRows);
+            h.posX         = h.posX < 0 ? 0 : (h.posX > 95 ? 95 : h.posX);
+            h.posY         = h.posY < 0 ? 0 : (h.posY > 95 ? 95 : h.posY);
+            h.scale        = h.scale < 0.6f ? 0.6f : (h.scale > 2.f ? 2.f : h.scale);
+            h.opacity      = h.opacity < 20 ? 20 : (h.opacity > 100 ? 100 : h.opacity);
+            h.lingerMs     = h.lingerMs < 0 ? 0 : (h.lingerMs > 3000 ? 3000 : h.lingerMs);
+            PluginConfig::hud = h;
+        }
+    }
+
     return PluginConfig::loadStatus = loaded;
 }
 
@@ -175,7 +212,26 @@ bool PluginConfig::Save(const std::string& configFilePath)
            configFile.write(reinterpret_cast<const char*>(&kExt2Magic),         sizeof(kExt2Magic))         &&
            configFile.write(reinterpret_cast<const char*>(&lowCut),             sizeof(lowCut))             &&
            configFile.write(reinterpret_cast<const char*>(&compressor),         sizeof(compressor))         &&
-           configFile.write(reinterpret_cast<const char*>(&customPitch),        sizeof(customPitch))        ;
+           configFile.write(reinterpret_cast<const char*>(&customPitch),        sizeof(customPitch))        &&
+
+           configFile.write(reinterpret_cast<const char*>(&kExt3Magic),         sizeof(kExt3Magic))         &&
+           configFile.write(reinterpret_cast<const char*>(&hud.style),          sizeof(hud.style))          &&
+           configFile.write(reinterpret_cast<const char*>(&hud.pill),           sizeof(hud.pill))           &&
+           configFile.write(reinterpret_cast<const char*>(&hud.pillHideIdle),   sizeof(hud.pillHideIdle))   &&
+           configFile.write(reinterpret_cast<const char*>(&hud.pillChannel),    sizeof(hud.pillChannel))    &&
+           configFile.write(reinterpret_cast<const char*>(&hud.showSelf),       sizeof(hud.showSelf))       &&
+           configFile.write(reinterpret_cast<const char*>(&hud.showMic),        sizeof(hud.showMic))        &&
+           configFile.write(reinterpret_cast<const char*>(&hud.showDistance),   sizeof(hud.showDistance))   &&
+           configFile.write(reinterpret_cast<const char*>(&hud.showId),         sizeof(hud.showId))         &&
+           configFile.write(reinterpret_cast<const char*>(&hud.sortByDistance), sizeof(hud.sortByDistance)) &&
+           configFile.write(reinterpret_cast<const char*>(&hud.streamColorDot), sizeof(hud.streamColorDot)) &&
+           configFile.write(reinterpret_cast<const char*>(&hud.overheadIcon),   sizeof(hud.overheadIcon))   &&
+           configFile.write(reinterpret_cast<const char*>(&hud.maxRows),        sizeof(hud.maxRows))        &&
+           configFile.write(reinterpret_cast<const char*>(&hud.posX),           sizeof(hud.posX))           &&
+           configFile.write(reinterpret_cast<const char*>(&hud.posY),           sizeof(hud.posY))           &&
+           configFile.write(reinterpret_cast<const char*>(&hud.scale),          sizeof(hud.scale))          &&
+           configFile.write(reinterpret_cast<const char*>(&hud.opacity),        sizeof(hud.opacity))        &&
+           configFile.write(reinterpret_cast<const char*>(&hud.lingerMs),       sizeof(hud.lingerMs))       ;
 }
 
 void PluginConfig::Reset() noexcept
@@ -222,6 +278,8 @@ void PluginConfig::Reset() noexcept
     PluginConfig::iconColorIdle = kDefValIconColorIdle;
     PluginConfig::iconColorTalk = kDefValIconColorTalk;
     PluginConfig::iconColorMuted = kDefValIconColorMuted;
+
+    PluginConfig::ResetHud();
 }
 
 bool PluginConfig::IsLoaded() noexcept
@@ -528,3 +586,9 @@ int PluginConfig::iconFadeDelay { kDefValIconFadeDelay };
 D3DCOLOR PluginConfig::iconColorIdle { kDefValIconColorIdle };
 D3DCOLOR PluginConfig::iconColorTalk { kDefValIconColorTalk };
 D3DCOLOR PluginConfig::iconColorMuted { kDefValIconColorMuted };
+
+// ---- voice HUD ----
+VoiceHudConfig& PluginConfig::GetHud() noexcept { return PluginConfig::hud; }
+void PluginConfig::ResetHud() noexcept { PluginConfig::hud = VoiceHudConfig(); }
+
+VoiceHudConfig PluginConfig::hud;

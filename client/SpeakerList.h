@@ -11,6 +11,9 @@
 
 #include <list>
 #include <array>
+#include <string>
+#include <utility>
+#include <vector>
 #include <unordered_map>
 
 #include <Windows.h>
@@ -70,8 +73,19 @@ public:
 
 private:
 
+    static void RenderClassic();
+    static void RenderModern();
+
+private:
+
+    struct Tag { D3DCOLOR color; std::string name; };
+
     static bool initStatus;
     static bool showStatus;
+
+    // last known tags of a speaker + when the last of his streams stopped (row "linger")
+    static std::array<std::vector<Tag>, MAX_PLAYERS> lastTags;
+    static std::array<DWORD, MAX_PLAYERS> stopTicks;
 
     static ImFont* pSpeakerFont;
     static TexturePtr tSpeakerIcon;

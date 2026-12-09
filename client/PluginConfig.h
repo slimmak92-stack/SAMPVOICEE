@@ -13,6 +13,28 @@
 
 #include <d3d9.h>
 
+
+// Voice HUD (speaker list + status pill + mic icons). Stored in a third optional block of svconfig.bin.
+struct VoiceHudConfig {
+    int   style            = 0;     // 0 = modern HUD (pill + rows with mic icons), 1 = classic list
+    bool  pill             = true;  // TALKING / MUTED / READY status pill
+    bool  pillHideIdle     = false; // hide the pill while you are not talking
+    bool  pillChannel      = true;  // show the current channel name inside the pill
+    bool  showSelf         = true;  // list yourself while you transmit
+    bool  showMic          = true;  // mic icon on every row of someone who is speaking
+    bool  showDistance     = false; // distance in meters (only for players that are streamed in)
+    bool  showId           = false; // "(id)" after the nickname
+    bool  sortByDistance   = false; // nearest speaker first
+    bool  streamColorDot   = true;  // dot color follows the stream color set by the server
+    int   overheadIcon     = 1;     // icon above speaking players: 0 = speaker image, 1 = mic icon, 2 = off
+    int   maxRows          = 8;     // 1..12
+    int   posX             = 1;     // % of screen width
+    int   posY             = 30;    // % of screen height
+    float scale            = 1.f;   // 0.6 .. 2.0
+    int   opacity          = 100;   // 20 .. 100
+    int   lingerMs         = 600;   // keep a row after the player stops talking (0 .. 3000)
+};
+
 class PluginConfig {
 
     PluginConfig() = delete;
@@ -144,6 +166,9 @@ public:
     static void SetCompressor(bool v) noexcept;
     static void SetCustomPitch(int v) noexcept;
 
+    static VoiceHudConfig& GetHud() noexcept;
+    static void ResetHud() noexcept;
+
 private:
 
     static bool loadStatus;
@@ -188,5 +213,7 @@ private:
     static bool lowCut;
     static bool compressor;
     static int customPitch;
+
+    static VoiceHudConfig hud;
 
 };
