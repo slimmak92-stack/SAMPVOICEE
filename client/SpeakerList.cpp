@@ -34,7 +34,7 @@ namespace {
 // Same microphone glyph as the MicroIcon (capsule + holder + stem), centered at (cx, cy), size S
 void DrawMicGlyph(ImDrawList* const dl, const float cx, const float cy, const float S, const ImU32 col, const bool slash = false)
 {
-    const float th = std::max(1.f, 0.085f * S);
+    const float th = (std::max)(1.f, 0.085f * S);
 
     dl->AddRectFilled(ImVec2(cx - 0.17f * S, cy - 0.44f * S), ImVec2(cx + 0.17f * S, cy + 0.08f * S), col, 0.17f * S);
     dl->AddLine(ImVec2(cx - 0.29f * S, cy - 0.08f * S), ImVec2(cx - 0.29f * S, cy + 0.02f * S), col, th);
@@ -492,7 +492,7 @@ void SpeakerList::RenderModern()
         const float glow = talking ? (0.35f + 0.25f * (0.5f + 0.5f * sinf(t * 7.f))) : 0.f;
 
         dl->AddRectFilled(ImVec2(x, y), ImVec2(x + pw, y + ph), Rgba(10, 12, 14, 0.72f * op), ph * 0.5f);
-        dl->AddRect(ImVec2(x, y), ImVec2(x + pw, y + ph), Rgba(br, bg, bb, (0.85f + glow * 0.15f) * op), ph * 0.5f, ImDrawCornerFlags_All, std::max(1.f, fs * 0.14f));
+        dl->AddRect(ImVec2(x, y), ImVec2(x + pw, y + ph), Rgba(br, bg, bb, (0.85f + glow * 0.15f) * op), ph * 0.5f, ImDrawCornerFlags_All, (std::max)(1.f, fs * 0.14f));
 
         float cx = x + fs * 0.25f + circle * 0.5f;
         const float cy = y + ph * 0.5f;
@@ -624,7 +624,7 @@ void SpeakerList::RenderModern()
                 const float pulse = 0.5f + 0.5f * sinf(t * 8.f + static_cast<float>(playerId));
 
                 dl->AddCircleFilled(ImVec2(cx, cy), vIconSize * 0.55f, Rgba(0, 0, 0, 0.55f * op), 20);
-                dl->AddCircle(ImVec2(cx, cy), vIconSize * (0.55f + 0.08f * pulse), Rgba(80, 230, 120, (0.9f - 0.4f * pulse) * op), 20, std::max(1.f, vIconSize * 0.06f));
+                dl->AddCircle(ImVec2(cx, cy), vIconSize * (0.55f + 0.08f * pulse), Rgba(80, 230, 120, (0.9f - 0.4f * pulse) * op), 20, (std::max)(1.f, vIconSize * 0.06f));
                 DrawMicGlyph(dl, cx, cy, vIconSize * 0.8f, Rgba(90, 235, 130, op));
             }
             else
