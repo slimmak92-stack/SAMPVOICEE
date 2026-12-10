@@ -31,6 +31,41 @@ extern "C" int SvGetChannelName(char* buffer, int size);
 
 namespace {
 
+// ImGui's own rounded rectangles use only ~3 segments per corner, which makes big radii (pill ends) look boxed.
+// These build a true stadium/capsule outline from smooth arcs instead. Works horizontal or vertical.
+void CapsulePath(ImDrawList* const dl, const float x0, const float y0, const float x1, const float y1)
+{
+    const float w = x1 - x0, h = y1 - y0;
+    const float r = (std::min)(w, h) * 0.5f;
+    const int seg = std::clamp(static_cast<int>(r * 0.9f) + 14, 16, 48);
+    const float pi = 3.14159265f;
+
+    if (w >= h)
+    {
+        const float cy = y0 + r;
+        dl->PathArcTo(ImVec2(x0 + r, cy), r, pi * 0.5f, pi * 1.5f, seg);      // left cap: bottom -> left -> top
+        dl->PathArcTo(ImVec2(x1 - r, cy), r, -pi * 0.5f, pi * 0.5f, seg);     // right cap: top -> right -> bottom
+    }
+    else
+    {
+        const float cx = x0 + r;
+        dl->PathArcTo(ImVec2(cx, y0 + r), r, pi, pi * 2.f, seg);              // top cap: left -> top -> right
+        dl->PathArcTo(ImVec2(cx, y1 - r), r, 0.f, pi, seg);                   // bottom cap: right -> bottom -> left
+    }
+}
+
+void CapsuleFill(ImDrawList* const dl, const float x0, const float y0, const float x1, const float y1, const ImU32 col)
+{
+    CapsulePath(dl, x0, y0, x1, y1);
+    dl->PathFillConvex(col);
+}
+
+void CapsuleStroke(ImDrawList* const dl, const float x0, const float y0, const float x1, const float y1, const ImU32 col, const float thickness)
+{
+    CapsulePath(dl, x0, y0, x1, y1);
+    dl->PathStroke(col, true, thickness);
+}
+
 // Microphone glyph centered at (cx, cy), size S: capsule with grille, U holder, stem and base.
 // Every stroke has round caps so the shape stays clean at any size; "slash" adds an outlined cross-out.
 void DrawMicGlyph(ImDrawList* const dl, const float cx, const float cy, const float S, const ImU32 col, const bool slash = false)
@@ -43,7 +78,7 @@ void DrawMicGlyph(ImDrawList* const dl, const float cx, const float cy, const fl
     const int alpha = static_cast<int>((col >> 24) & 0xff);
 
     // capsule
-    dl->AddRectFilled(ImVec2(cx - 0.17f * S, cy - 0.47f * S), ImVec2(cx + 0.17f * S, cy + 0.09f * S), col, 0.17f * S);
+    CapsuleFill(dl, cx - 0.17f * S, cy - 0.47f * S, cx + 0.17f * S, cy + 0.09f * S, col);
 
     // grille lines (only when big enough to be readable)
     if (S >= 15.f)
@@ -88,8 +123,8 @@ void DrawShadow(ImDrawList* const dl, const float x0, const float y0, const floa
     const float alpha[3] { 0.10f, 0.14f, 0.20f };
 
     for (int i = 0; i < 3; ++i)
-        dl->AddRectFilled(ImVec2(x0 - grow[i], y0 - grow[i] + 1.f), ImVec2(x1 + grow[i], y1 + grow[i] + 1.f),
-            IM_COL32(0, 0, 0, static_cast<int>(255.f * std::clamp(alpha[i] * strength, 0.f, 1.f))), rounding + grow[i]);
+        CapsuleFill(dl, x0 - grow[i], y0 - grow[i] + 1.f, x1 + grow[i], y1 + grow[i] + 1.f,
+            IM_COL32(0, 0, 0, static_cast<int>(255.f * std::clamp(alpha[i] * strength, 0.f, 1.f))));
 }
 
 ImU32 Rgba(const int r, const int g, const int b, const float a)
@@ -546,9 +581,8 @@ void SpeakerList::RenderModern()
         const float ring = (std::max)(1.2f, fs * 0.11f);
 
         DrawShadow(dl, x, y, x + pw, y + ph, ph * 0.5f, op);
-        dl->AddRectFilled(ImVec2(x, y), ImVec2(x + pw, y + ph), Rgba(11, 14, 18, 0.82f * op), ph * 0.5f);
-        dl->AddRectFilled(ImVec2(x + 1.f, y + 1.f), ImVec2(x + pw - 1.f, y + ph * 0.5f), Rgba(255, 255, 255, 0.045f * op), ph * 0.5f); // top sheen
-        dl->AddRect(ImVec2(x, y), ImVec2(x + pw, y + ph), Rgba(br, bg, bb, 0.9f * op), ph * 0.5f, ImDrawCornerFlags_All, ring);
+        CapsuleFill(dl, x, y, x + pw, y + ph, Rgba(11, 14, 18, 0.82f * op));
+        CapsuleStroke(dl, x + ring * 0.5f, y + ring * 0.5f, x + pw - ring * 0.5f, y + ph - ring * 0.5f, Rgba(br, bg, bb, 0.9f * op), ring);
 
         const float cx = x + fs * 0.3f + circle * 0.5f;
         const float cy = y + ph * 0.5f;
@@ -568,8 +602,8 @@ void SpeakerList::RenderModern()
             const float ix = tx + labelW + fs * 0.7f;
             const float iy = cy - innerH * 0.5f;
 
-            dl->AddRectFilled(ImVec2(ix, iy), ImVec2(ix + innerW, iy + innerH), Rgba(92, 18, 24, 0.88f * op), innerH * 0.5f);
-            dl->AddRect(ImVec2(ix, iy), ImVec2(ix + innerW, iy + innerH), Rgba(255, 70, 70, 0.40f * op), innerH * 0.5f, ImDrawCornerFlags_All, 1.f);
+            CapsuleFill(dl, ix, iy, ix + innerW, iy + innerH, Rgba(92, 18, 24, 0.88f * op));
+            CapsuleStroke(dl, ix + 0.5f, iy + 0.5f, ix + innerW - 0.5f, iy + innerH - 0.5f, Rgba(255, 70, 70, 0.40f * op), 1.f);
             dl->AddCircleFilled(ImVec2(ix + fs * 0.85f, cy), fs * 0.27f, Rgba(255, 70, 70, 0.30f * op), 20);
             dl->AddCircleFilled(ImVec2(ix + fs * 0.85f, cy), fs * 0.19f, Rgba(255, 50, 50, op), 20);
             text(snap(ix + fs * 1.4f), snap(cy - fs * 0.5f), Rgba(255, 255, 255, op), channelName);
@@ -609,8 +643,8 @@ void SpeakerList::RenderModern()
         w += fs * 0.2f;
 
         DrawShadow(dl, x, y, x + w, y + rowH, rowH * 0.5f, 0.6f * a);
-        dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + rowH), Rgba(8, 10, 14, 0.46f * a), rowH * 0.5f);
-        dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + rowH), Rgba(255, 255, 255, 0.06f * a), rowH * 0.5f, ImDrawCornerFlags_All, 1.f);
+        CapsuleFill(dl, x, y, x + w, y + rowH, Rgba(8, 10, 14, 0.46f * a));
+        CapsuleStroke(dl, x + 0.5f, y + 0.5f, x + w - 0.5f, y + rowH - 0.5f, Rgba(255, 255, 255, 0.06f * a), 1.f);
 
         float cx = x + fs * 0.75f;
 
@@ -668,7 +702,7 @@ void SpeakerList::RenderModern()
                 const float h = fs * (0.35f + 0.45f * (0.5f + 0.5f * sinf(t * 9.f + static_cast<float>(i) * 1.7f + static_cast<float>(row.id))));
                 const float bx = cx + static_cast<float>(i) * (bw + bgap);
 
-                dl->AddRectFilled(ImVec2(bx, cy - h * 0.5f), ImVec2(bx + bw, cy + h * 0.5f), Rgba(95, 238, 135, 0.95f * a), bw * 0.5f);
+                CapsuleFill(dl, bx, cy - h * 0.5f, bx + bw, cy + h * 0.5f, Rgba(95, 238, 135, 0.95f * a));
             }
         }
 
