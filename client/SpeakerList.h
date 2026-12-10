@@ -86,6 +86,7 @@ private:
     // last known tags of a speaker + when the last of his streams stopped (row "linger")
     static std::array<std::vector<Tag>, MAX_PLAYERS> lastTags;
     static std::array<DWORD, MAX_PLAYERS> stopTicks;
+    static std::array<DWORD, MAX_PLAYERS> startTicks; // first stream of a speaker began (row fade-in)
 
     static ImFont* pSpeakerFont;
     static TexturePtr tSpeakerIcon;

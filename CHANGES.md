@@ -1,5 +1,12 @@
 # SampVoice 3.1 (patched) - Voice HUD + server extras
 
+## Design polish pass
+- New mic glyph: capsule with grille, U holder, stem and base, all strokes with round caps; crisp from 14 px up; outlined cross-out when muted.
+- Status pill: soft drop shadow, top sheen, state-colored ring, pulsing halo while talking, channel chip with ring.
+- Rows are capsules that hug their content, with shadow + hairline border, glow ring around the mic, and a 3-bar equalizer while speaking; 160 ms fade-in, fade-out after talking.
+- Text snapped to whole pixels (no blurry font), smoother circles (20-32 segments).
+- Overhead icon is now a speech bubble with a tail, ring and pulse.
+
 ## Client (client/SpeakerList.*, PluginConfig.*, PluginMenu.cpp)
 - New "Modern" voice HUD (default), drawn after the look of the TALKING / Local overlay:
   - Status pill: green mic + TALKING / red MUTED, NO MIC, orange MIC OFF / grey READY, with the current

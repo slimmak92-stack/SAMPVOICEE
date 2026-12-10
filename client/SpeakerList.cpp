@@ -31,21 +31,65 @@ extern "C" int SvGetChannelName(char* buffer, int size);
 
 namespace {
 
-// Same microphone glyph as the MicroIcon (capsule + holder + stem), centered at (cx, cy), size S
+// Microphone glyph centered at (cx, cy), size S: capsule with grille, U holder, stem and base.
+// Every stroke has round caps so the shape stays clean at any size; "slash" adds an outlined cross-out.
 void DrawMicGlyph(ImDrawList* const dl, const float cx, const float cy, const float S, const ImU32 col, const bool slash = false)
 {
-    const float th = (std::max)(1.f, 0.085f * S);
+    const float th = (std::max)(1.5f, 0.09f * S);
+    const float R = 0.30f * S;
+    const float top = cy - 0.10f * S;
+    const float mid = cy + 0.02f * S;
+    const float baseY = cy + 0.45f * S;
+    const int alpha = static_cast<int>((col >> 24) & 0xff);
 
-    dl->AddRectFilled(ImVec2(cx - 0.17f * S, cy - 0.44f * S), ImVec2(cx + 0.17f * S, cy + 0.08f * S), col, 0.17f * S);
-    dl->AddLine(ImVec2(cx - 0.29f * S, cy - 0.08f * S), ImVec2(cx - 0.29f * S, cy + 0.02f * S), col, th);
-    dl->AddLine(ImVec2(cx + 0.29f * S, cy - 0.08f * S), ImVec2(cx + 0.29f * S, cy + 0.02f * S), col, th);
-    dl->PathArcTo(ImVec2(cx, cy + 0.02f * S), 0.29f * S, 0.f, 3.14159265f, 16);
+    // capsule
+    dl->AddRectFilled(ImVec2(cx - 0.17f * S, cy - 0.47f * S), ImVec2(cx + 0.17f * S, cy + 0.09f * S), col, 0.17f * S);
+
+    // grille lines (only when big enough to be readable)
+    if (S >= 15.f)
+    {
+        const ImU32 grille = IM_COL32(0, 0, 0, static_cast<int>(alpha * 0.30f));
+
+        for (const float gy : { -0.31f, -0.20f, -0.09f })
+            dl->AddLine(ImVec2(cx - 0.08f * S, cy + gy * S), ImVec2(cx + 0.08f * S, cy + gy * S), grille, (std::max)(1.f, 0.045f * S));
+    }
+
+    // holder: left side -> bottom arc -> right side
+    dl->PathLineTo(ImVec2(cx - R, top));
+    dl->PathArcTo(ImVec2(cx, mid), R, 3.14159265f, 0.f, 20);
+    dl->PathLineTo(ImVec2(cx + R, top));
     dl->PathStroke(col, false, th);
-    dl->AddLine(ImVec2(cx, cy + 0.31f * S), ImVec2(cx, cy + 0.43f * S), col, th);
-    dl->AddLine(ImVec2(cx - 0.15f * S, cy + 0.43f * S), ImVec2(cx + 0.15f * S, cy + 0.43f * S), col, th);
+
+    // stem and base
+    dl->AddLine(ImVec2(cx, mid + R), ImVec2(cx, baseY), col, th);
+    dl->AddLine(ImVec2(cx - 0.16f * S, baseY), ImVec2(cx + 0.16f * S, baseY), col, th);
+
+    // round caps
+    dl->AddCircleFilled(ImVec2(cx - R, top), th * 0.5f, col, 12);
+    dl->AddCircleFilled(ImVec2(cx + R, top), th * 0.5f, col, 12);
+    dl->AddCircleFilled(ImVec2(cx - 0.16f * S, baseY), th * 0.5f, col, 12);
+    dl->AddCircleFilled(ImVec2(cx + 0.16f * S, baseY), th * 0.5f, col, 12);
 
     if (slash)
-        dl->AddLine(ImVec2(cx - 0.36f * S, cy - 0.40f * S), ImVec2(cx + 0.36f * S, cy + 0.40f * S), col, th);
+    {
+        const ImVec2 a(cx - 0.38f * S, cy - 0.38f * S), b(cx + 0.38f * S, cy + 0.40f * S);
+
+        dl->AddLine(a, b, IM_COL32(0, 0, 0, static_cast<int>(alpha * 0.55f)), th * 2.2f);
+        dl->AddLine(a, b, col, th);
+        dl->AddCircleFilled(a, th * 0.5f, col, 12);
+        dl->AddCircleFilled(b, th * 0.5f, col, 12);
+    }
+}
+
+// Soft drop shadow under a rounded rectangle (three growing translucent layers)
+void DrawShadow(ImDrawList* const dl, const float x0, const float y0, const float x1, const float y1, const float rounding, const float strength)
+{
+    const float grow[3] { 3.f, 2.f, 1.f };
+    const float alpha[3] { 0.10f, 0.14f, 0.20f };
+
+    for (int i = 0; i < 3; ++i)
+        dl->AddRectFilled(ImVec2(x0 - grow[i], y0 - grow[i] + 1.f), ImVec2(x1 + grow[i], y1 + grow[i] + 1.f),
+            IM_COL32(0, 0, 0, static_cast<int>(255.f * std::clamp(alpha[i] * strength, 0.f, 1.f))), rounding + grow[i]);
 }
 
 ImU32 Rgba(const int r, const int g, const int b, const float a)
@@ -389,6 +433,13 @@ void SpeakerList::RenderModern()
 
             SpeakerList::lastTags[playerId] = row.tags;
             SpeakerList::stopTicks[playerId] = 0;
+
+            // short fade-in when a player starts talking
+            if (const DWORD st = SpeakerList::startTicks[playerId]; st != 0 && now - st < 160)
+            {
+                const float f = static_cast<float>(now - st) / 160.f;
+                row.alpha = f * f * (3.f - 2.f * f);
+            }
         }
         else if (SpeakerList::stopTicks[playerId] != 0 && linger > 0.f &&
                  static_cast<float>(now - SpeakerList::stopTicks[playerId]) < linger)
@@ -467,117 +518,161 @@ void SpeakerList::RenderModern()
     float x = vScrWidth * static_cast<float>(hud.posX) / 100.f;
     float y = vScrHeight * static_cast<float>(hud.posY) / 100.f;
 
+    // snap text to whole pixels (fractional positions blur the font)
+    const auto snap = [](const float v) { return static_cast<float>(static_cast<int>(v + 0.5f)); };
+
     // ---------------- status pill: [mic] TALKING [* Local] ----------------
     if (showPill)
     {
         const char* label = "READY";
-        int lr = 190, lg = 190, lb = 190;
-        int br = 120, bg = 120, bb = 120;
+        int lr = 200, lg = 205, lb = 210;
+        int br = 130, bg = 135, bb = 140;
 
-        if (talking)        { label = "TALKING"; lr = 90;  lg = 220; lb = 120; br = 60;  bg = 200; bb = 90;  }
-        else if (serverMuted) { label = "MUTED";   lr = 255; lg = 90;  lb = 90;  br = 220; bg = 70;  bb = 70;  }
-        else if (noMic)     { label = "NO MIC";  lr = 255; lg = 90;  lb = 90;  br = 220; bg = 70;  bb = 70;  }
-        else if (micOff)    { label = "MIC OFF"; lr = 255; lg = 150; lb = 70;  br = 230; bg = 130; bb = 60;  }
+        if (talking)          { label = "TALKING"; lr = 120; lg = 235; lb = 140; br = 70;  bg = 210; bb = 100; }
+        else if (serverMuted) { label = "MUTED";   lr = 255; lg = 100; lb = 100; br = 230; bg = 80;  bb = 80;  }
+        else if (noMic)       { label = "NO MIC";  lr = 255; lg = 100; lb = 100; br = 230; bg = 80;  bb = 80;  }
+        else if (micOff)      { label = "MIC OFF"; lr = 255; lg = 165; lb = 80;  br = 235; bg = 140; bb = 60;  }
 
         const float ph = fs * 2.5f;
-        const float circle = ph - fs * 0.5f;
+        const float circle = ph - fs * 0.55f;
         const float labelW = textSize(label).x;
         const bool hasChannel = hud.pillChannel && channelName[0] != '\0';
         const float chW = hasChannel ? textSize(channelName).x : 0.f;
-        const float innerH = ph - fs * 0.7f;
-        const float innerW = hasChannel ? fs * 0.8f + fs * 0.9f + chW + fs * 0.6f : 0.f;
+        const float innerH = ph - fs * 0.75f;
+        const float innerW = hasChannel ? fs * 0.9f + fs * 0.8f + chW + fs * 0.7f : 0.f;
 
-        const float pw = fs * 0.25f + circle + fs * 0.6f + labelW + (hasChannel ? fs * 0.6f + innerW : 0.f) + fs * 0.5f;
+        const float pw = fs * 0.3f + circle + fs * 0.65f + labelW + (hasChannel ? fs * 0.7f + innerW + fs * 0.3f : fs * 0.5f);
+        const float pulse = 0.5f + 0.5f * sinf(t * 7.f);
+        const float ring = (std::max)(1.2f, fs * 0.11f);
 
-        const float glow = talking ? (0.35f + 0.25f * (0.5f + 0.5f * sinf(t * 7.f))) : 0.f;
+        DrawShadow(dl, x, y, x + pw, y + ph, ph * 0.5f, op);
+        dl->AddRectFilled(ImVec2(x, y), ImVec2(x + pw, y + ph), Rgba(11, 14, 18, 0.82f * op), ph * 0.5f);
+        dl->AddRectFilled(ImVec2(x + 1.f, y + 1.f), ImVec2(x + pw - 1.f, y + ph * 0.5f), Rgba(255, 255, 255, 0.045f * op), ph * 0.5f); // top sheen
+        dl->AddRect(ImVec2(x, y), ImVec2(x + pw, y + ph), Rgba(br, bg, bb, 0.9f * op), ph * 0.5f, ImDrawCornerFlags_All, ring);
 
-        dl->AddRectFilled(ImVec2(x, y), ImVec2(x + pw, y + ph), Rgba(10, 12, 14, 0.72f * op), ph * 0.5f);
-        dl->AddRect(ImVec2(x, y), ImVec2(x + pw, y + ph), Rgba(br, bg, bb, (0.85f + glow * 0.15f) * op), ph * 0.5f, ImDrawCornerFlags_All, (std::max)(1.f, fs * 0.14f));
-
-        float cx = x + fs * 0.25f + circle * 0.5f;
+        const float cx = x + fs * 0.3f + circle * 0.5f;
         const float cy = y + ph * 0.5f;
 
-        dl->AddCircleFilled(ImVec2(cx, cy), circle * 0.5f, Rgba(br, bg, bb, (0.18f + glow) * op), 24);
-        DrawMicGlyph(dl, cx, cy, circle * 0.78f, Rgba(lr, lg, lb, op), serverMuted || noMic || micOff);
+        if (talking)
+            dl->AddCircle(ImVec2(cx, cy), circle * 0.5f + fs * 0.12f * pulse, Rgba(br, bg, bb, 0.35f * (1.f - pulse) * op), 32, 1.2f);
 
-        float tx = x + fs * 0.25f + circle + fs * 0.6f;
-        text(tx, cy - textSize(label).y * 0.5f, Rgba(lr, lg, lb, op), label);
+        dl->AddCircleFilled(ImVec2(cx, cy), circle * 0.5f, Rgba(br, bg, bb, 0.20f * op), 32);
+        dl->AddCircle(ImVec2(cx, cy), circle * 0.5f, Rgba(br, bg, bb, 0.55f * op), 32, 1.f);
+        DrawMicGlyph(dl, cx, cy, circle * 0.74f, Rgba(lr, lg, lb, op), serverMuted || noMic || micOff);
+
+        const float tx = x + fs * 0.3f + circle + fs * 0.65f;
+        text(snap(tx), snap(cy - fs * 0.5f), Rgba(lr, lg, lb, op), label);
 
         if (hasChannel)
         {
-            const float ix = tx + labelW + fs * 0.6f;
+            const float ix = tx + labelW + fs * 0.7f;
             const float iy = cy - innerH * 0.5f;
 
-            dl->AddRectFilled(ImVec2(ix, iy), ImVec2(ix + innerW, iy + innerH), Rgba(90, 20, 24, 0.80f * op), innerH * 0.5f);
-            dl->AddCircleFilled(ImVec2(ix + fs * 0.8f, cy), fs * 0.28f, Rgba(255, 40, 40, op), 14);
-            text(ix + fs * 0.8f + fs * 0.9f, cy - textSize(channelName).y * 0.5f, Rgba(255, 255, 255, op), channelName);
+            dl->AddRectFilled(ImVec2(ix, iy), ImVec2(ix + innerW, iy + innerH), Rgba(92, 18, 24, 0.88f * op), innerH * 0.5f);
+            dl->AddRect(ImVec2(ix, iy), ImVec2(ix + innerW, iy + innerH), Rgba(255, 70, 70, 0.40f * op), innerH * 0.5f, ImDrawCornerFlags_All, 1.f);
+            dl->AddCircleFilled(ImVec2(ix + fs * 0.85f, cy), fs * 0.27f, Rgba(255, 70, 70, 0.30f * op), 20);
+            dl->AddCircleFilled(ImVec2(ix + fs * 0.85f, cy), fs * 0.19f, Rgba(255, 50, 50, op), 20);
+            text(snap(ix + fs * 1.4f), snap(cy - fs * 0.5f), Rgba(255, 255, 255, op), channelName);
         }
 
-        y += ph + fs * 0.6f;
+        y += ph + fs * 0.55f;
     }
 
     // ---------------- speaker rows ----------------
-    const float rowH = fs * 1.65f;
-    const float micSize = fs * 1.35f;
+    const float rowH = fs * 1.85f;
+    const float rowGap = fs * 0.2f;
+    const float micSize = fs * 1.3f;
 
     for (const Row& row : rows)
     {
         const float a = row.alpha * op;
         const float cy = y + rowH * 0.5f;
 
-        float cx = x + fs * 0.45f;
+        // content strings
+        std::string nick = row.name;
+        if (hud.showId && !row.self) nick += " (" + std::to_string(row.id) + ")";
+
+        std::vector<std::string> tagText;
+        for (const Tag& tag : row.tags) tagText.push_back("[" + tag.name + "]");
+
+        char distBuf[24] { 0 };
+        if (hud.showDistance && row.distance >= 0.f && !row.self)
+            std::snprintf(distBuf, sizeof(distBuf), "%.0fm", row.distance);
+
+        // row width first, so the capsule background hugs the content
+        float w = fs * 0.55f + fs * 0.64f;
+        if (hud.showMic) w += micSize + fs * 0.45f; else w += fs * 0.4f;
+        w += textSize(nick.c_str()).x + fs * 0.6f;
+        for (const std::string& tt : tagText) w += textSize(tt.c_str()).x + fs * 0.5f;
+        if (distBuf[0] != '\0') w += textSize(distBuf).x + fs * 0.5f;
+        if (row.active && hud.showMic) w += fs * 1.05f;
+        w += fs * 0.2f;
+
+        DrawShadow(dl, x, y, x + w, y + rowH, rowH * 0.5f, 0.6f * a);
+        dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + rowH), Rgba(8, 10, 14, 0.46f * a), rowH * 0.5f);
+        dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + rowH), Rgba(255, 255, 255, 0.06f * a), rowH * 0.5f, ImDrawCornerFlags_All, 1.f);
+
+        float cx = x + fs * 0.75f;
 
         // dot (stream color, red by default like the "Local" stream)
-        const D3DCOLOR dotColor = (hud.streamColorDot && row.dot != 0) ? row.dot : 0x00ff2828;
-        dl->AddCircleFilled(ImVec2(cx, cy), fs * 0.32f, FromD3d(dotColor, a), 14);
+        const D3DCOLOR dotColor = (hud.streamColorDot && row.dot != 0) ? row.dot : 0x00ff3030;
+        dl->AddCircleFilled(ImVec2(cx, cy), fs * 0.34f, FromD3d(dotColor, 0.28f * a), 20);
+        dl->AddCircleFilled(ImVec2(cx, cy), fs * 0.23f, FromD3d(dotColor, a), 20);
 
-        cx += fs * 0.5f;
-
-        // mic icon of those who are speaking right now (pulsing green), grey while the row lingers
+        // mic icon: green + pulsing glow while speaking, grey while the row lingers
         if (hud.showMic)
         {
-            cx += micSize * 0.5f + fs * 0.15f;
+            cx += fs * 0.64f + micSize * 0.5f;
 
             if (row.active)
             {
                 const float pulse = 0.5f + 0.5f * sinf(t * 8.f + static_cast<float>(row.id));
-                dl->AddCircleFilled(ImVec2(cx, cy), micSize * (0.60f + 0.10f * pulse), Rgba(70, 220, 110, (0.10f + 0.12f * pulse) * a), 20);
-                DrawMicGlyph(dl, cx, cy, micSize, Rgba(90, 235, 130, a));
+                dl->AddCircleFilled(ImVec2(cx, cy), micSize * (0.62f + 0.08f * pulse), Rgba(70, 220, 110, (0.10f + 0.10f * pulse) * a), 28);
+                DrawMicGlyph(dl, cx, cy, micSize, Rgba(95, 238, 135, a));
             }
             else
             {
-                DrawMicGlyph(dl, cx, cy, micSize, Rgba(150, 150, 150, a * 0.8f));
+                DrawMicGlyph(dl, cx, cy, micSize, Rgba(150, 155, 160, a * 0.8f));
             }
 
             cx += micSize * 0.5f + fs * 0.45f;
         }
-        else cx += fs * 0.4f;
+        else cx += fs * 0.64f + fs * 0.4f;
 
-        // nickname (+ id)
-        std::string nick = row.name;
-        if (hud.showId && !row.self) nick += " (" + std::to_string(row.id) + ")";
-
-        const float nickY = cy - textSize(nick.c_str()).y * 0.5f;
-        text(cx, nickY, row.self ? Rgba(150, 230, 170, a) : Rgba(255, 255, 255, a), nick.c_str());
+        // nickname
+        text(snap(cx), snap(cy - fs * 0.5f), row.self ? Rgba(150, 230, 170, a) : Rgba(255, 255, 255, a), nick.c_str());
         cx += textSize(nick.c_str()).x + fs * 0.6f;
 
         // [Channel] tags
-        for (const Tag& tag : row.tags)
+        for (const std::string& tt : tagText)
         {
-            const std::string label = "[" + tag.name + "]";
-            text(cx, cy - textSize(label.c_str()).y * 0.5f, Rgba(215, 215, 215, a), label.c_str());
-            cx += textSize(label.c_str()).x + fs * 0.4f;
+            text(snap(cx), snap(cy - fs * 0.5f), Rgba(205, 210, 215, a), tt.c_str());
+            cx += textSize(tt.c_str()).x + fs * 0.5f;
         }
 
         // distance
-        if (hud.showDistance && row.distance >= 0.f && !row.self)
+        if (distBuf[0] != '\0')
         {
-            char buf[24];
-            std::snprintf(buf, sizeof(buf), "%.0fm", row.distance);
-            text(cx + fs * 0.2f, cy - textSize(buf).y * 0.5f, Rgba(170, 170, 170, a * 0.9f), buf);
+            text(snap(cx), snap(cy - fs * 0.5f), Rgba(160, 165, 170, a * 0.9f), distBuf);
+            cx += textSize(distBuf).x + fs * 0.5f;
         }
 
-        y += rowH;
+        // little equalizer while speaking
+        if (row.active && hud.showMic)
+        {
+            const float bw = fs * 0.14f;
+            const float bgap = fs * 0.10f;
+
+            for (int i = 0; i < 3; ++i)
+            {
+                const float h = fs * (0.35f + 0.45f * (0.5f + 0.5f * sinf(t * 9.f + static_cast<float>(i) * 1.7f + static_cast<float>(row.id))));
+                const float bx = cx + static_cast<float>(i) * (bw + bgap);
+
+                dl->AddRectFilled(ImVec2(bx, cy - h * 0.5f), ImVec2(bx + bw, cy + h * 0.5f), Rgba(95, 238, 135, 0.95f * a), bw * 0.5f);
+            }
+        }
+
+        y += rowH + rowGap;
     }
 
     // ---------------- icon above the head of players that are speaking to you ----------------
@@ -622,10 +717,14 @@ void SpeakerList::RenderModern()
                 const float cx = screenPos.x + addX;
                 const float cy = screenPos.y + addY;
                 const float pulse = 0.5f + 0.5f * sinf(t * 8.f + static_cast<float>(playerId));
+                const float r = vIconSize * 0.55f;
 
-                dl->AddCircleFilled(ImVec2(cx, cy), vIconSize * 0.55f, Rgba(0, 0, 0, 0.55f * op), 20);
-                dl->AddCircle(ImVec2(cx, cy), vIconSize * (0.55f + 0.08f * pulse), Rgba(80, 230, 120, (0.9f - 0.4f * pulse) * op), 20, (std::max)(1.f, vIconSize * 0.06f));
-                DrawMicGlyph(dl, cx, cy, vIconSize * 0.8f, Rgba(90, 235, 130, op));
+                // speech-bubble: dark disc, pulsing ring, little tail pointing at the player
+                dl->AddTriangleFilled(ImVec2(cx - r * 0.28f, cy + r * 0.86f), ImVec2(cx + r * 0.28f, cy + r * 0.86f), ImVec2(cx, cy + r * 1.28f), Rgba(10, 12, 16, 0.80f * op));
+                dl->AddCircleFilled(ImVec2(cx, cy), r, Rgba(10, 12, 16, 0.80f * op), 32);
+                dl->AddCircle(ImVec2(cx, cy), r, Rgba(80, 230, 120, 0.85f * op), 32, (std::max)(1.f, vIconSize * 0.06f));
+                dl->AddCircle(ImVec2(cx, cy), r + vIconSize * 0.10f * pulse, Rgba(80, 230, 120, 0.45f * (1.f - pulse) * op), 32, 1.f);
+                DrawMicGlyph(dl, cx, cy, vIconSize * 0.80f, Rgba(95, 238, 135, op));
             }
             else
             {
@@ -690,6 +789,9 @@ void SpeakerList::OnSpeakerPlay(const Stream& stream, const WORD speaker) noexce
     if (speaker != std::clamp<WORD>(speaker, 0, MAX_PLAYERS - 1))
         return;
 
+    if (SpeakerList::playerStreams[speaker].empty())
+        SpeakerList::startTicks[speaker] = GetTickCount();
+
     SpeakerList::playerStreams[speaker][(Stream*)(&stream)] = stream.GetInfo();
 }
 
@@ -713,3 +815,4 @@ TexturePtr SpeakerList::tSpeakerIcon { nullptr };
 std::array<std::unordered_map<Stream*, StreamInfo>, MAX_PLAYERS> SpeakerList::playerStreams;
 std::array<std::vector<SpeakerList::Tag>, MAX_PLAYERS> SpeakerList::lastTags;
 std::array<DWORD, MAX_PLAYERS> SpeakerList::stopTicks;
+std::array<DWORD, MAX_PLAYERS> SpeakerList::startTicks;
