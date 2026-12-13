@@ -99,9 +99,58 @@ bool KeyFilter::PopEvent(KeyEvent& event) noexcept
     return true;
 }
 
+void KeyFilter::SetToggleMode(const bool enabled) noexcept
+{
+    if (KeyFilter::toggleMode.exchange(enabled) == enabled)
+        return;
+
+    Logger::LogToFile("[dbg:keyfilter] : toggle mode %s", enabled ? "on" : "off");
+
+    // mode changed: let go of everything so no key stays "stuck" talking
+    KeyFilter::physicalDown.fill(false);
+    KeyFilter::ReleaseAllKeys();
+}
+
+bool KeyFilter::IsToggleMode() noexcept
+{
+    return KeyFilter::toggleMode.load();
+}
+
+bool KeyFilter::PushKeyDown(const BYTE keyId) noexcept
+{
+    if (!KeyFilter::toggleMode.load())
+        return KeyFilter::PushPressEvent(keyId);
+
+    if (!KeyFilter::statusKeys[keyId])
+        return false;
+
+    // key repeat while the key is held: ignore, one physical press = one toggle
+    if (KeyFilter::physicalDown[keyId])
+        return false;
+
+    KeyFilter::physicalDown[keyId] = true;
+
+    return KeyFilter::pressedKeys[keyId]
+        ? KeyFilter::PushReleaseEvent(keyId)
+        : KeyFilter::PushPressEvent(keyId);
+}
+
+bool KeyFilter::PushKeyUp(const BYTE keyId) noexcept
+{
+    if (!KeyFilter::toggleMode.load())
+        return KeyFilter::PushReleaseEvent(keyId);
+
+    KeyFilter::physicalDown[keyId] = false;
+
+    return false;
+}
+
 SPSCQueue<KeyEvent> KeyFilter::keyQueue { 256 };
 
 std::array<bool, 256> KeyFilter::pressedKeys {};
 std::array<bool, 256> KeyFilter::statusKeys {};
 
 int KeyFilter::activeKeys { 0 };
+
+std::atomic<bool> KeyFilter::toggleMode { false };
+std::array<bool, 256> KeyFilter::physicalDown {};

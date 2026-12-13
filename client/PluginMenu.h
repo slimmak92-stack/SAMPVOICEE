@@ -144,6 +144,7 @@ public:
     static void Update() noexcept;
 
     static LRESULT WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam) noexcept;
+    static bool IsChatInputOpen() noexcept;   // typing in the chat box (toggle talk must not fire)
 
 private:
 

@@ -302,9 +302,9 @@ void MicroIcon::Render() noexcept
         lastActiveTick = nowTick;
     lastMicState = micState;
 
-    const bool faded = PluginConfig::GetIconFade() &&
-        (nowTick - lastActiveTick) > static_cast<DWORD>(PluginConfig::GetIconFadeDelay()) * 1000u;
-    fadeAlpha += ((faded ? 0.15f : 1.f) - fadeAlpha) * 0.12f;
+    // icon look is fixed now (hunger.lua PNG style): no fade option
+    (void)lastActiveTick;
+    fadeAlpha = 1.f;
 
     MicroIcon::pendingAlpha = linked ? 1.f : fadeAlpha;   // inside the hunger row: never fade, it must look like the other tiles
     MicroIcon::pendingX = vIconX;
@@ -443,9 +443,10 @@ void MicroIcon::DrawShapes() noexcept
     const float r = 0.25f * B;
     const float th = (std::max)(1.5f, 0.05f * B);
 
-    const D3DCOLOR cIdle = PluginConfig::GetIconColorIdle();
-    const D3DCOLOR cTalk = PluginConfig::GetIconColorTalk();
-    const D3DCOLOR cMuted = PluginConfig::GetIconColorMuted();
+    // fixed hunger.lua palette (the old icon style / color menu is gone)
+    constexpr D3DCOLOR cIdle = 0x00ffffff;
+    constexpr D3DCOLOR cTalk = 0x004cd964;
+    constexpr D3DCOLOR cMuted = 0x00ff5a5a;
 
     const auto toU32 = [&](const D3DCOLOR c, const float a) { return IM_COL32((c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff, static_cast<int>(255.f * std::clamp(a, 0.f, 1.f))); };
     const auto A = [&](const float a) { return a * alphaScale; };
@@ -534,7 +535,7 @@ void MicroIcon::DrawShapes() noexcept
     }
 
     // equalizer bars left of the box while transmitting (menu option)
-    if (!MicroIcon::pendingLinked && PluginConfig::GetIconBars() && talkLevel > 0.03f)
+    if (!MicroIcon::pendingLinked && false && talkLevel > 0.03f)
     {
         const float s = S / kBaseIconSize;
         const float bx0 = x0 - 30.f * s;

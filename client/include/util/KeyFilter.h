@@ -10,6 +10,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 
 #include <Windows.h>
 
@@ -60,6 +61,13 @@ public:
 
     static bool PopEvent(KeyEvent& event) noexcept;
 
+    // Toggle talk: with the mode on, a key press flips the key (down -> up -> down ...) and the real key release is ignored.
+    // Use PushKeyDown / PushKeyUp for real keyboard messages; PushPress/ReleaseEvent stay the "virtual" press/release.
+    static void SetToggleMode(bool enabled) noexcept;
+    static bool IsToggleMode() noexcept;
+    static bool PushKeyDown(BYTE keyId) noexcept;
+    static bool PushKeyUp(BYTE keyId) noexcept;
+
 private:
 
     static SPSCQueue<KeyEvent> keyQueue;
@@ -68,5 +76,8 @@ private:
     static std::array<bool, 256> statusKeys;
 
     static int activeKeys;
+
+    static std::atomic<bool> toggleMode;
+    static std::array<bool, 256> physicalDown;
 
 };

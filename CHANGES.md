@@ -1,3 +1,12 @@
+# Toggle talk + hunger.lua PNG mic icon
+- New option "Toggle talk" (menu -> microphone tab): press the voice key once to start talking, press again to stop. No holding.
+  Key repeat is ignored, real key release is ignored, typing in the chat box does not flip the mic, switching the option
+  releases any open key. Saved in svconfig.bin (4th optional block, old files still load). Works with every server key.
+- Mic icon is now a flat white glyph PNG in the same style as the hunger.lua icons (fivem_health / hunger / thirst):
+  resources/micro_passive|active|muted.png replaced (your mic.png, 18x18).
+- "Icon style" menu block removed (Style / Idle / Talking / Muted color / Equalizer bars / Fade when idle). The look is fixed:
+  white icon, green when talking, red when muted. Old saved values are ignored.
+
 # Linked tile = exact hunger.lua look
 - While linked, voice box is drawn like hunger.lua DrawBox: diagonal gradient tile, liquid + 2 waves, full-color border,
   icon 0.44 with soft shadow. No glow, no outer shadow, no pulse, no idle fade (fade made it look "behind").

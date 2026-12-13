@@ -602,6 +602,13 @@ void PluginMenu::Render() noexcept
                             Record::SetMicroVolume(PluginMenu::microVolume);
                         }
 
+                        // Toggle talk: press the voice key once to start talking, press again to stop (no holding)
+                        {
+                            bool toggleTalk = PluginConfig::GetToggleTalk();
+                            if (ImGui::Checkbox("Toggle talk (press once = talk, again = stop)", &toggleTalk))
+                                PluginConfig::SetToggleTalk(toggleTalk);
+                        }
+
                         // the device list can change at runtime (unplug / replug): keep the index valid
                         if (const int usedIndex = Record::GetMicroDevice(); usedIndex >= 0 && usedIndex < static_cast<int>(devList.size()))
                             PluginMenu::deviceIndex = usedIndex;
@@ -771,68 +778,6 @@ void PluginMenu::Render() noexcept
                     PluginMenu::bMicroMovement = true;
 
                 const auto rstBtnSize = ImGui::GetItemRectSize();
-
-                // Icon look: style, colors, equalizer bars, fade when idle
-                {
-                    ImGui::NewLine();
-                    ImGui::PushFont(PluginMenu::pDescFont);
-                    ImGui::Text("Icon style");
-                    ImGui::Separator();
-                    ImGui::PopFont();
-                    ImGui::NewLine();
-
-                    constexpr const char* kStyleNames[] = { "Filled", "Outline", "Minimal" };
-                    int iconStyle = PluginConfig::GetIconStyle();
-
-                    if (ImGui::BeginCombo("Style", kStyleNames[iconStyle]))
-                    {
-                        for (int i { 0 }; i < 3; ++i)
-                        {
-                            if (ImGui::Selectable(kStyleNames[i], i == iconStyle))
-                                PluginConfig::SetIconStyle(i);
-
-                            if (i == iconStyle)
-                                ImGui::SetItemDefaultFocus();
-                        }
-
-                        ImGui::EndCombo();
-                    }
-
-                    const auto colorEdit = [](const char* label, const D3DCOLOR value, void(*setter)(D3DCOLOR))
-                    {
-                        float rgb[3] {
-                            static_cast<float>((value >> 16) & 0xff) / 255.f,
-                            static_cast<float>((value >> 8) & 0xff) / 255.f,
-                            static_cast<float>(value & 0xff) / 255.f
-                        };
-
-                        if (ImGui::ColorEdit3(label, rgb))
-                        {
-                            setter((static_cast<D3DCOLOR>(rgb[0] * 255.f + 0.5f) << 16) |
-                                   (static_cast<D3DCOLOR>(rgb[1] * 255.f + 0.5f) << 8) |
-                                    static_cast<D3DCOLOR>(rgb[2] * 255.f + 0.5f));
-                        }
-                    };
-
-                    colorEdit("Idle color", PluginConfig::GetIconColorIdle(), &PluginConfig::SetIconColorIdle);
-                    colorEdit("Talking color", PluginConfig::GetIconColorTalk(), &PluginConfig::SetIconColorTalk);
-                    colorEdit("Muted color", PluginConfig::GetIconColorMuted(), &PluginConfig::SetIconColorMuted);
-
-                    bool iconBars = PluginConfig::GetIconBars();
-                    if (ImGui::Checkbox("Equalizer bars", &iconBars))
-                        PluginConfig::SetIconBars(iconBars);
-
-                    bool iconFade = PluginConfig::GetIconFade();
-                    if (ImGui::Checkbox("Fade when idle", &iconFade))
-                        PluginConfig::SetIconFade(iconFade);
-
-                    if (iconFade)
-                    {
-                        int fadeDelay = PluginConfig::GetIconFadeDelay();
-                        if (ImGui::SliderInt("Fade after (seconds)", &fadeDelay, 1, 30))
-                            PluginConfig::SetIconFadeDelay(fadeDelay);
-                    }
-                }
 
                 ImGui::NewLine();
                 ImGui::PushFont(PluginMenu::pDescFont);
@@ -1101,6 +1046,12 @@ void PluginMenu::Update() noexcept
             PluginMenu::Show();
         }
     }
+}
+
+bool PluginMenu::IsChatInputOpen() noexcept
+{
+    const auto pInputBox = SAMP::pInputBox();
+    return pInputBox != nullptr && pInputBox->m_bEnabled;
 }
 
 LRESULT PluginMenu::WindowProc(const HWND hWnd, const UINT uMsg,

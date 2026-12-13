@@ -13,7 +13,7 @@
 
 #include <util/Render.h>
 
-namespace { constexpr int kExtMagic = 0x31585445; constexpr int kExt2Magic = 0x32585445; constexpr int kExt3Magic = 0x33585445; }
+namespace { constexpr int kExtMagic = 0x31585445; constexpr int kExt2Magic = 0x32585445; constexpr int kExt3Magic = 0x33585445; constexpr int kExt4Magic = 0x34585445; }
 
 bool PluginConfig::Load(const std::string& configFilePath)
 {
@@ -154,6 +154,19 @@ bool PluginConfig::Load(const std::string& configFilePath)
         }
     }
 
+    // Fourth extension block (toggle talk), optional as well
+    if (loaded)
+    {
+        int magic4 { 0 };
+        bool tt { false };
+
+        if (configFile.read(reinterpret_cast<char*>(&magic4), sizeof(magic4)) && magic4 == kExt4Magic &&
+            configFile.read(reinterpret_cast<char*>(&tt), sizeof(tt)))
+        {
+            PluginConfig::SetToggleTalk(tt);
+        }
+    }
+
     return PluginConfig::loadStatus = loaded;
 }
 
@@ -231,7 +244,10 @@ bool PluginConfig::Save(const std::string& configFilePath)
            configFile.write(reinterpret_cast<const char*>(&hud.posY),           sizeof(hud.posY))           &&
            configFile.write(reinterpret_cast<const char*>(&hud.scale),          sizeof(hud.scale))          &&
            configFile.write(reinterpret_cast<const char*>(&hud.opacity),        sizeof(hud.opacity))        &&
-           configFile.write(reinterpret_cast<const char*>(&hud.lingerMs),       sizeof(hud.lingerMs))       ;
+           configFile.write(reinterpret_cast<const char*>(&hud.lingerMs),       sizeof(hud.lingerMs))       &&
+
+           configFile.write(reinterpret_cast<const char*>(&kExt4Magic),         sizeof(kExt4Magic))         &&
+           configFile.write(reinterpret_cast<const char*>(&toggleTalk),         sizeof(toggleTalk))         ;
 }
 
 void PluginConfig::Reset() noexcept
@@ -278,6 +294,7 @@ void PluginConfig::Reset() noexcept
     PluginConfig::iconColorIdle = kDefValIconColorIdle;
     PluginConfig::iconColorTalk = kDefValIconColorTalk;
     PluginConfig::iconColorMuted = kDefValIconColorMuted;
+    PluginConfig::toggleTalk = false;
 
     PluginConfig::ResetHud();
 }
@@ -551,6 +568,8 @@ int PluginConfig::GetCustomPitch() noexcept { return PluginConfig::customPitch; 
 void PluginConfig::SetLowCut(const bool v) noexcept { PluginConfig::lowCut = v; }
 void PluginConfig::SetCompressor(const bool v) noexcept { PluginConfig::compressor = v; }
 void PluginConfig::SetCustomPitch(const int v) noexcept { PluginConfig::customPitch = v < -12 ? -12 : (v > 12 ? 12 : v); }
+bool PluginConfig::GetToggleTalk() noexcept { return PluginConfig::toggleTalk; }
+void PluginConfig::SetToggleTalk(const bool v) noexcept { PluginConfig::toggleTalk = v; }
 bool PluginConfig::GetIconBars() noexcept { return PluginConfig::iconBars; }
 bool PluginConfig::GetIconFade() noexcept { return PluginConfig::iconFade; }
 int PluginConfig::GetIconFadeDelay() noexcept { return PluginConfig::iconFadeDelay; }
@@ -581,6 +600,7 @@ bool PluginConfig::lowCut { kDefValLowCut };
 bool PluginConfig::compressor { kDefValCompressor };
 int PluginConfig::customPitch { kDefValCustomPitch };
 bool PluginConfig::iconBars { kDefValIconBars };
+bool PluginConfig::toggleTalk { false };
 bool PluginConfig::iconFade { kDefValIconFade };
 int PluginConfig::iconFadeDelay { kDefValIconFadeDelay };
 D3DCOLOR PluginConfig::iconColorIdle { kDefValIconColorIdle };

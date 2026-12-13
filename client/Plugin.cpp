@@ -205,6 +205,8 @@ void Plugin::MainLoop()
             Logger::LogToFile("[sv:inf:plugin] : microphone found, record module started");
     }
 
+    KeyFilter::SetToggleMode(PluginConfig::GetToggleTalk());
+
     KeyEvent keyEvent;
 
     while (KeyFilter::PopEvent(keyEvent))
@@ -580,8 +582,12 @@ LRESULT CALLBACK Plugin::WindowProc(const HWND hWnd,
 
     switch (uMsg)
     {
-        case WM_KEYDOWN: KeyFilter::PushPressEvent(static_cast<BYTE>(wParam)); break;
-        case WM_KEYUP: KeyFilter::PushReleaseEvent(static_cast<BYTE>(wParam)); break;
+        case WM_KEYDOWN:
+            // toggle talk: typing in the chat box must not flip the mic
+            if (!(KeyFilter::IsToggleMode() && PluginMenu::IsChatInputOpen()))
+                KeyFilter::PushKeyDown(static_cast<BYTE>(wParam));
+            break;
+        case WM_KEYUP: KeyFilter::PushKeyUp(static_cast<BYTE>(wParam)); break;
     }
 
     return CallWindowProc(reinterpret_cast<WNDPROC>

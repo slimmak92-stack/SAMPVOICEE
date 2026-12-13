@@ -133,6 +133,7 @@ public:
     static bool GetLowCut() noexcept;
     static bool GetCompressor() noexcept;
     static int GetCustomPitch() noexcept;
+    static bool GetToggleTalk() noexcept;
 
     static void SetSoundEnable(bool soundEnable) noexcept;
     static void SetSoundVolume(int soundVolume) noexcept;
@@ -165,6 +166,7 @@ public:
     static void SetLowCut(bool v) noexcept;
     static void SetCompressor(bool v) noexcept;
     static void SetCustomPitch(int v) noexcept;
+    static void SetToggleTalk(bool v) noexcept;
 
     static VoiceHudConfig& GetHud() noexcept;
     static void ResetHud() noexcept;
@@ -205,6 +207,7 @@ private:
     static bool autoRecover;
     static int iconStyle;
     static bool iconBars;
+    static bool toggleTalk;
     static bool iconFade;
     static int iconFadeDelay;
     static D3DCOLOR iconColorIdle;
