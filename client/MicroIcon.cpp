@@ -225,7 +225,7 @@ void MicroIcon::Render() noexcept
 
     // real microphone level (0..1) with a slow fall, shown as the liquid fill + number
     static float inputLevel { 0.f };
-    inputLevel = (std::max)(std::min(1.f, std::pow(SvGetInputLevel(), 0.6f) * 1.3f), inputLevel - 0.025f);
+    inputLevel = (std::max)((std::min)(1.f, std::pow(SvGetInputLevel(), 0.6f) * 1.3f), inputLevel - 0.025f);
     MicroIcon::pendingInput = talking ? inputLevel : inputLevel * 0.5f;
 
     // While the plugin menu is open it owns the ImGui frame: a second NewFrame in the same
