@@ -1,3 +1,8 @@
+# Linked tile = exact hunger.lua look
+- While linked, voice box is drawn like hunger.lua DrawBox: diagonal gradient tile, liquid + 2 waves, full-color border,
+  icon 0.44 with soft shadow. No glow, no outer shadow, no pulse, no idle fade (fade made it look "behind").
+- Same pixel rect as the slot in sv_voice_link.txt (no 1.15 scaling).
+
 # hunger.lua link
 - Voice box follows the FiveM HUD (hunger.lua): same box size, sits in the first slot of the row, keeps vertical mode and
   auto-align. Lua keeps the slot free only while sampvoice.dll is loaded (atom SAMPVOICE_HUD_LINK) and writes the slot to

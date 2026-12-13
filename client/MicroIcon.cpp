@@ -271,6 +271,9 @@ void MicroIcon::Render() noexcept
         vIconY -= vIconSize / 2.f;
     }
     MicroIcon::pendingLinked = linked;
+    MicroIcon::pendingLinkX = linkX;
+    MicroIcon::pendingLinkY = linkY;
+    MicroIcon::pendingLinkSize = linkSize;
 
     static bool firstRenderLogged { false };
     if (!firstRenderLogged)
@@ -303,7 +306,7 @@ void MicroIcon::Render() noexcept
         (nowTick - lastActiveTick) > static_cast<DWORD>(PluginConfig::GetIconFadeDelay()) * 1000u;
     fadeAlpha += ((faded ? 0.15f : 1.f) - fadeAlpha) * 0.12f;
 
-    MicroIcon::pendingAlpha = fadeAlpha;
+    MicroIcon::pendingAlpha = linked ? 1.f : fadeAlpha;   // inside the hunger row: never fade, it must look like the other tiles
     MicroIcon::pendingX = vIconX;
     MicroIcon::pendingY = vIconY;
     MicroIcon::pendingSize = vIconSize;
@@ -414,6 +417,12 @@ bool MicroIcon::DrawHeadIcon(ImDrawList* const dl, const float cx, const float c
 // speaking-head icon, glowing border + pulse while talking, level number below
 void MicroIcon::DrawShapes() noexcept
 {
+    if (MicroIcon::pendingLinked)
+    {
+        MicroIcon::DrawLinkedBox();
+        return;
+    }
+
     ImDrawList* const dl = ImGui::GetOverlayDrawList();
 
     const float talkLevel = MicroIcon::pendingLevel;
@@ -538,6 +547,151 @@ void MicroIcon::DrawShapes() noexcept
             dl->AddRectFilled(ImVec2(bx, cy - bh / 2.f), ImVec2(bx + 3.f * s, cy + bh / 2.f), barCol, 1.5f * s);
         }
     }
+}
+
+// Same tile as hunger.lua's DrawBox: diagonal gradient tile, liquid with two waves (always visible), full-color border,
+// icon with a soft shadow. No glow / shadow / pulse / fade, so it sits in the row like the other tiles.
+void MicroIcon::DrawLinkedBox() noexcept
+{
+    ImDrawList* const dl = ImGui::GetOverlayDrawList();
+
+    const float x = MicroIcon::pendingLinkX, y = MicroIcon::pendingLinkY, size = MicroIcon::pendingLinkSize;
+    const float talk = MicroIcon::pendingLevel;
+    const bool muted = MicroIcon::pendingMuted && talk < 0.01f;
+    const float pct = std::clamp(MicroIcon::pendingInput, 0.f, 1.f);
+    const float now = static_cast<float>(GetTickCount() % 1000000) / 1000.f;
+
+    struct Pal { float top[3], bot[3], bgA[3], bgB[3]; };
+    const auto hex = [](const unsigned h, float* o) { o[0] = ((h >> 16) & 0xff) / 255.f; o[1] = ((h >> 8) & 0xff) / 255.f; o[2] = (h & 0xff) / 255.f; };
+    const auto mkPal = [&](const unsigned a, const unsigned b, const unsigned c, const unsigned d) { Pal p; hex(a, p.top); hex(b, p.bot); hex(c, p.bgA); hex(d, p.bgB); return p; };
+
+    const Pal idle = mkPal(0x4A5568, 0x2D3748, 0x2D3748, 0x1A202C);     // slate (old voice colors)
+    const Pal speak = mkPal(0x4CD964, 0x34A853, 0x1E5631, 0x11331C);    // green (like the stamina tile)
+    const Pal mute = mkPal(0xFF5A5A, 0xCC3B3B, 0x6B1A22, 0x451015);     // red
+
+    Pal p;
+    const Pal& from = muted ? mute : idle;
+    const Pal& to = muted ? mute : speak;
+    const float k = muted ? 0.f : talk;
+    for (int i = 0; i < 3; ++i)
+    {
+        p.top[i] = from.top[i] + (to.top[i] - from.top[i]) * k;
+        p.bot[i] = from.bot[i] + (to.bot[i] - from.bot[i]) * k;
+        p.bgA[i] = from.bgA[i] + (to.bgA[i] - from.bgA[i]) * k;
+        p.bgB[i] = from.bgB[i] + (to.bgB[i] - from.bgB[i]) * k;
+    }
+
+    const auto C = [](const float* c, const float a = 1.f) { return IM_COL32(static_cast<int>(c[0] * 255.f + 0.5f), static_cast<int>(c[1] * 255.f + 0.5f), static_cast<int>(c[2] * 255.f + 0.5f), static_cast<int>(a * 255.f + 0.5f)); };
+    const auto L3 = [](const float* a, const float* b, const float t, float* o) { for (int i = 0; i < 3; ++i) o[i] = a[i] + (b[i] - a[i]) * t; };
+
+    const float b = (std::max)(1.5f, size * 0.05f);
+    const float r = size * 0.25f;
+    const float ix = x + b, iy = y + b, is = size - 2.f * b, ir = r - b;
+    const float bottom = iy + is;
+    const float top = bottom - is * pct;
+
+    // wave keyframes (liquidWave of the reference HUD), identical to WaveAt in hunger.lua
+    const auto waveAt = [](float phase, float& dx, float& dy, float& sy)
+    {
+        static const float keys[5][3] = { { 0.f, 0.f, 1.f }, { 0.05f, -0.025f, 1.2f }, { -0.025f, -0.05f, 1.1f }, { -0.05f, -0.025f, 1.15f }, { 0.f, 0.f, 1.f } };
+        phase -= std::floor(phase);
+        const float pp = phase * 4.f;
+        const int i = static_cast<int>(pp);
+        float f = pp - static_cast<float>(i);
+        f = f * f * (3.f - 2.f * f);
+        dx = keys[i][0] + (keys[i + 1][0] - keys[i][0]) * f;
+        dy = keys[i][1] + (keys[i + 1][1] - keys[i][1]) * f;
+        sy = keys[i][2] + (keys[i + 1][2] - keys[i][2]) * f;
+    };
+
+    float dx1, dy1, sy1, dx2, dy2, sy2;
+    waveAt(now / 4.f, dx1, dy1, sy1);
+    waveAt(1.f - std::fmod(now / 3.f, 1.f), dx2, dy2, sy2);
+
+    const float e1x = ix + is * 0.5f + dx1 * size, e1y = top + dy1 * size, e1ry = size * 0.20f * sy1;
+    const float e2x = ix + is * 0.5f + dx2 * size, e2y = top + size * 0.05f + dy2 * size, e2ry = size * 0.15f * sy2;
+    const float erx = is * 0.5f;
+
+    float mid[3];
+    L3(p.top, p.bot, 0.5f, mid);
+
+    const int strips = std::clamp(static_cast<int>(size * 1.5f), 32, 160);
+    const float sw = size / static_cast<float>(strips);
+
+    const auto diag = [&](const float px, const float py, float* o)
+    {
+        const float t = std::clamp(((px - x) + (py - y)) / (2.f * size), 0.f, 1.f);
+        L3(p.bgA, p.bgB, t, o);
+    };
+
+    for (int i = 0; i < strips; ++i)
+    {
+        const float sx0 = x + sw * static_cast<float>(i);
+        const float sx1 = sx0 + sw + 0.3f;
+        const float mx = sx0 + sw * 0.5f;
+
+        // empty tile (diagonal gradient)
+        float oTop, oBot;
+        BoxExtent(mx, x, y, x + size, y + size, r, oTop, oBot);
+
+        float c00[3], c10[3], c11[3], c01[3];
+        diag(sx0, oTop, c00); diag(sx1, oTop, c10); diag(sx1, oBot, c11); diag(sx0, oBot, c01);
+        dl->AddRectFilledMultiColor(ImVec2(sx0, oTop), ImVec2(sx1, oBot), C(c00), C(c10), C(c11), C(c01));
+
+        if (mx < ix || mx > ix + is) continue;
+
+        // inside of the border
+        float inTop, inBot;
+        BoxExtent(mx, ix, iy, ix + is, iy + is, ir, inTop, inBot);
+
+        const auto gradRect = [&](const float y0, const float y1, const float g0, const float g1)
+        {
+            const float a = (std::max)(y0, inTop), z = (std::min)(y1, inBot);
+            if (z <= a) return;
+
+            const float ta = std::clamp((a - g0) / (g1 - g0), 0.f, 1.f), tz = std::clamp((z - g0) / (g1 - g0), 0.f, 1.f);
+            float ca[3], cz[3];
+            L3(p.top, p.bot, ta, ca); L3(p.top, p.bot, tz, cz);
+            dl->AddRectFilledMultiColor(ImVec2(sx0, a), ImVec2(sx1, z), C(ca), C(ca), C(cz), C(cz));
+        };
+
+        // liquid level
+        if (pct > 0.001f)
+            gradRect(top, bottom, top, bottom);
+
+        // wave 1 (same colors as the liquid)
+        {
+            const float u = (mx - e1x) / erx;
+            if (std::fabs(u) < 1.f)
+            {
+                const float h = e1ry * std::sqrt(1.f - u * u);
+                gradRect(e1y - h, e1y + h, e1y - e1ry, e1y + e1ry);
+            }
+        }
+
+        // wave 2 (mid color, 70 %)
+        {
+            const float u = (mx - e2x) / erx;
+            if (std::fabs(u) < 1.f)
+            {
+                const float h = e2ry * std::sqrt(1.f - u * u);
+                const float a = (std::max)(e2y - h, inTop), z = (std::min)(e2y + h, inBot);
+                if (z > a)
+                    dl->AddRectFilled(ImVec2(sx0, a), ImVec2(sx1, z), C(mid, 0.7f));
+            }
+        }
+    }
+
+    // border (centered stroke inset by half its width)
+    RoundRectStroke(dl, x + b * 0.5f, y + b * 0.5f, x + size - b * 0.5f, y + size - b * 0.5f, r - b * 0.5f, C(p.top), b);
+
+    // icon: soft shadow, then white
+    const float isz = size * 0.44f;
+    const float cx = x + size * 0.5f, cy = y + size * 0.5f;
+    const float so = (std::max)(1.f, size / 50.f);
+
+    MicroIcon::DrawHeadIcon(dl, cx, cy + so, isz, IM_COL32(0, 0, 0, 77), false);
+    MicroIcon::DrawHeadIcon(dl, cx, cy, isz, IM_COL32(255, 255, 255, 255), muted);
 }
 
 void MicroIcon::Update() noexcept
@@ -697,3 +851,6 @@ float MicroIcon::pendingLevel { 0.f };
 float MicroIcon::pendingAlpha { 1.f };
 float MicroIcon::pendingInput { 0.f };
 bool MicroIcon::pendingLinked { false };
+float MicroIcon::pendingLinkX { 0.f };
+float MicroIcon::pendingLinkY { 0.f };
+float MicroIcon::pendingLinkSize { 0.f };

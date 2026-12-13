@@ -75,12 +75,14 @@ public:
 private:
 
     static void DrawShapes() noexcept;
+    static void DrawLinkedBox() noexcept;   // exact copy of the hunger.lua tile look, used while linked
 
     static bool menuFrameShared;
     static bool pendingValid;
     static float pendingX, pendingY, pendingSize, pendingLevel, pendingAlpha, pendingInput;
     static bool pendingMuted;
     static bool pendingLinked;
+    static float pendingLinkX, pendingLinkY, pendingLinkSize;
 
     static bool initStatus;
     static bool showStatus;
