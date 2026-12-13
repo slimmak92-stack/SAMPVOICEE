@@ -24,6 +24,7 @@
 #include <util/Render.h>
 
 #include "PluginConfig.h"
+#include "MicroIcon.h"
 
 // exported by Plugin.cpp (declared here: Plugin.h pulls WinSock2.h after windows.h)
 extern "C" int SvGetMicState();
@@ -68,7 +69,7 @@ void CapsuleStroke(ImDrawList* const dl, const float x0, const float y0, const f
 
 // Microphone glyph centered at (cx, cy), size S: capsule with grille, U holder, stem and base.
 // Every stroke has round caps so the shape stays clean at any size; "slash" adds an outlined cross-out.
-void DrawMicGlyph(ImDrawList* const dl, const float cx, const float cy, const float S, const ImU32 col, const bool slash = false)
+void DrawMicGlyphVector(ImDrawList* const dl, const float cx, const float cy, const float S, const ImU32 col, const bool slash)
 {
     const float th = (std::max)(1.5f, 0.09f * S);
     const float R = 0.30f * S;
@@ -114,6 +115,13 @@ void DrawMicGlyph(ImDrawList* const dl, const float cx, const float cy, const fl
         dl->AddCircleFilled(a, th * 0.5f, col, 12);
         dl->AddCircleFilled(b, th * 0.5f, col, 12);
     }
+}
+
+// The speaking-head icon (same as the voice box); falls back to the vector microphone if the texture is missing
+void DrawMicGlyph(ImDrawList* const dl, const float cx, const float cy, const float S, const ImU32 col, const bool slash = false)
+{
+    if (!MicroIcon::DrawHeadIcon(dl, cx, cy, S * 1.05f, col, slash))
+        DrawMicGlyphVector(dl, cx, cy, S, col, slash);
 }
 
 // Soft drop shadow under a rounded rectangle (three growing translucent layers)

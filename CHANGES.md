@@ -1,3 +1,10 @@
+# Voice box + head icon (from Hud-Like-FiveM)
+- Mic icon is now the speaking-head icon (resources/micro_*.png replaced, smoothed to 128x128).
+- MicroIcon is now the FiveM-style voice box: rounded dark box, 2px border, liquid fill that follows your REAL mic level
+  (Record::GetInputLevel), level number under the box, green glow + pulse while talking, red border + "--" when muted.
+- Voice HUD pill / rows / over-head bubble use the same head icon (vector mic only as fallback).
+- New export SvGetInputLevel() in Plugin.cpp.
+
 # SampVoice 3.1 (patched) - Voice HUD + server extras
 
 ## Design polish pass

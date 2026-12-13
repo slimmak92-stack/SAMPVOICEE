@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include <util/Logger.h>
 #include <util/GameUtil.h>
@@ -21,6 +22,7 @@
 #include "PluginConfig.h"
 // mic state comes from Plugin.cpp (not included here: Plugin.h pulls WinSock2.h after windows.h)
 extern "C" int SvGetMicState();
+extern "C" float SvGetInputLevel();
 
 bool MicroIcon::Init(IDirect3DDevice9* const pDevice, const Resource& rPassiveIcon,
     const Resource& rActiveIcon, const Resource& rMutedIcon) noexcept
@@ -221,6 +223,11 @@ void MicroIcon::Render() noexcept
     MicroIcon::pendingMuted = muted;
     MicroIcon::pendingLevel = talkLevel;
 
+    // real microphone level (0..1) with a slow fall, shown as the liquid fill + number
+    static float inputLevel { 0.f };
+    inputLevel = (std::max)(std::min(1.f, std::pow(SvGetInputLevel(), 0.6f) * 1.3f), inputLevel - 0.025f);
+    MicroIcon::pendingInput = talking ? inputLevel : inputLevel * 0.5f;
+
     // While the plugin menu is open it owns the ImGui frame: a second NewFrame in the same
     // tick would swallow mouse clicks, so the icon is drawn from inside the menu's frame instead
     if (MicroIcon::menuFrameShared)
@@ -252,81 +259,195 @@ void MicroIcon::SetMenuFrameShared(const bool shared) noexcept
     if (!shared) MicroIcon::pendingValid = false;
 }
 
+namespace {
+
+// rounded rectangle outline from smooth arcs (ImGui's own rounding is only ~3 segments per corner)
+void RoundRectPath(ImDrawList* const dl, const float x0, const float y0, const float x1, const float y1, const float r)
+{
+    const float pi = 3.14159265f;
+    const int seg = std::clamp(static_cast<int>(r * 0.6f) + 8, 8, 24);
+
+    dl->PathArcTo(ImVec2(x0 + r, y0 + r), r, pi, pi * 1.5f, seg);
+    dl->PathArcTo(ImVec2(x1 - r, y0 + r), r, pi * 1.5f, pi * 2.f, seg);
+    dl->PathArcTo(ImVec2(x1 - r, y1 - r), r, 0.f, pi * 0.5f, seg);
+    dl->PathArcTo(ImVec2(x0 + r, y1 - r), r, pi * 0.5f, pi, seg);
+}
+
+void RoundRectStroke(ImDrawList* const dl, const float x0, const float y0, const float x1, const float y1, const float r, const ImU32 col, const float th)
+{
+    RoundRectPath(dl, x0, y0, x1, y1, r);
+    dl->PathStroke(col, true, th);
+}
+
+// vertical extent of a rounded box at column x -> [top, bottom]
+void BoxExtent(const float x, const float x0, const float y0, const float x1, const float y1, const float r, float& top, float& bottom)
+{
+    float inset = 0.f;
+
+    if (x < x0 + r)       { const float dx = x0 + r - x; inset = r - std::sqrt((std::max)(0.f, r * r - dx * dx)); }
+    else if (x > x1 - r)  { const float dx = x - (x1 - r); inset = r - std::sqrt((std::max)(0.f, r * r - dx * dx)); }
+
+    top = y0 + inset;
+    bottom = y1 - inset;
+}
+
+ImU32 Mix(const ImU32 a, const ImU32 b, const float t)
+{
+    const auto ch = [&](const int sh) { return static_cast<int>(static_cast<float>((a >> sh) & 0xff) + (static_cast<float>((b >> sh) & 0xff) - static_cast<float>((a >> sh) & 0xff)) * t); };
+    return IM_COL32(ch(IM_COL32_R_SHIFT), ch(IM_COL32_G_SHIFT), ch(IM_COL32_B_SHIFT), ch(IM_COL32_A_SHIFT));
+}
+
+}
+
+bool MicroIcon::DrawHeadIcon(ImDrawList* const dl, const float cx, const float cy, const float size, const unsigned int color, const bool slash) noexcept
+{
+    if (!MicroIcon::initStatus || MicroIcon::tPassiveIcon == nullptr || MicroIcon::tPassiveIcon->GetTexture() == nullptr)
+        return false;
+
+    const float h = size * 0.5f;
+
+    dl->AddImage((ImTextureID)MicroIcon::tPassiveIcon->GetTexture(), ImVec2(cx - h, cy - h), ImVec2(cx + h, cy + h),
+        ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), color);
+
+    if (slash)
+    {
+        const float th = (std::max)(1.5f, 0.09f * size);
+        const ImVec2 a(cx - 0.40f * size, cy - 0.40f * size), b(cx + 0.40f * size, cy + 0.40f * size);
+
+        dl->AddLine(a, b, IM_COL32(0, 0, 0, static_cast<int>(((color >> IM_COL32_A_SHIFT) & 0xff) * 0.6f)), th * 2.2f);
+        dl->AddLine(a, b, color, th);
+        dl->AddCircleFilled(a, th * 0.5f, color, 12);
+        dl->AddCircleFilled(b, th * 0.5f, color, 12);
+    }
+
+    return true;
+}
+
+// HUD-style voice box (same look as the FiveM hud): rounded dark box, rising liquid = mic level,
+// speaking-head icon, glowing border + pulse while talking, level number below
 void MicroIcon::DrawShapes() noexcept
 {
     ImDrawList* const dl = ImGui::GetOverlayDrawList();
 
-    const float vIconX = MicroIcon::pendingX;
-    const float vIconY = MicroIcon::pendingY;
-    const float vIconSize = MicroIcon::pendingSize;
-    const bool muted = MicroIcon::pendingMuted;
     const float talkLevel = MicroIcon::pendingLevel;
     const float alphaScale = MicroIcon::pendingAlpha;
+    const bool muted = MicroIcon::pendingMuted && talkLevel < 0.01f;
+    const float level = std::clamp(MicroIcon::pendingInput, 0.f, 1.f);
 
-    const float S = vIconSize;
-    const float cx = vIconX + S / 2.f;
-    const float cy = vIconY + S / 2.f;
+    const float t = static_cast<float>(GetTickCount() % 1000000) / 1000.f;
+    const float pulse = 0.5f + 0.5f * std::sin(t * 5.7f);
 
-    // colors come from the menu: idle -> talking while transmitting, muted color while muted / no mic
-    const auto channel = [](const D3DCOLOR c, const int shift) { return static_cast<float>((c >> shift) & 0xff); };
+    const float S = MicroIcon::pendingSize;
+    const float cx = MicroIcon::pendingX + S / 2.f;
+    const float cy = MicroIcon::pendingY + S / 2.f;
+
+    // box (a bit bigger than the icon base size, scales up a little while talking)
+    const float B = S * 1.15f * (1.f + 0.05f * talkLevel * pulse);
+    const float x0 = cx - B / 2.f, y0 = cy - B / 2.f, x1 = cx + B / 2.f, y1 = cy + B / 2.f;
+    const float r = 0.25f * B;
+    const float th = (std::max)(1.5f, 0.05f * B);
 
     const D3DCOLOR cIdle = PluginConfig::GetIconColorIdle();
     const D3DCOLOR cTalk = PluginConfig::GetIconColorTalk();
     const D3DCOLOR cMuted = PluginConfig::GetIconColorMuted();
 
-    float rgb[3];
-    for (int k = 0; k != 3; ++k)
+    const auto toU32 = [&](const D3DCOLOR c, const float a) { return IM_COL32((c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff, static_cast<int>(255.f * std::clamp(a, 0.f, 1.f))); };
+    const auto A = [&](const float a) { return a * alphaScale; };
+
+    const ImU32 talkCol = toU32(cTalk, 1.f);
+    const ImU32 borderIdle = IM_COL32(74, 85, 104, 255);
+
+    // soft shadow
+    for (int i = 0; i < 3; ++i)
     {
-        const int shift = 16 - 8 * k;
-        const float from = (muted && talkLevel < 0.01f) ? channel(cMuted, shift) : channel(cIdle, shift);
-        const float to = channel(cTalk, shift);
-        rgb[k] = (muted && talkLevel < 0.01f) ? from : from + (to - from) * talkLevel;
+        const float g = 3.f - static_cast<float>(i);
+        const float a = (0.10f + 0.05f * static_cast<float>(i)) * alphaScale;
+        RoundRectPath(dl, x0 - g, y0 - g + 2.f, x1 + g, y1 + g + 2.f, r + g);
+        dl->PathFillConvex(IM_COL32(0, 0, 0, static_cast<int>(255.f * a)));
     }
 
-    const int alpha = static_cast<int>(240.f * alphaScale);
-    const ImU32 col = IM_COL32(static_cast<int>(rgb[0]), static_cast<int>(rgb[1]), static_cast<int>(rgb[2]), alpha);
-    const float th = 0.075f * S;
-    const int style = PluginConfig::GetIconStyle();
+    // body gradient + liquid, drawn as thin vertical strips clipped to the rounded shape
+    const int strips = std::clamp(static_cast<int>(B), 24, 96);
+    const float sw = B / static_cast<float>(strips);
 
-    const ImVec2 capMin(cx - 0.17f * S, cy - 0.44f * S);
-    const ImVec2 capMax(cx + 0.17f * S, cy + 0.08f * S);
+    const ImU32 bodyTop = IM_COL32(45, 55, 72, static_cast<int>(255.f * A(0.96f)));
+    const ImU32 bodyBot = IM_COL32(26, 32, 44, static_cast<int>(255.f * A(0.96f)));
 
-    // capsule: solid (Filled / Minimal) or outlined
-    if (style == 1)
-        dl->AddRect(capMin, capMax, col, 0.17f * S, ImDrawCornerFlags_All, th);
-    else
-        dl->AddRectFilled(capMin, capMax, col, 0.17f * S);
+    const float fillH = B * level;
+    const float fillTop = y1 - fillH;
+    const float amp = fillH > 1.f ? (std::min)(0.05f * B, fillH * 0.5f) : 0.f;
 
-    // U shaped holder (Filled / Outline)
-    if (style != 2)
+    const ImU32 liqIdleTop = IM_COL32(88, 102, 126, static_cast<int>(255.f * A(0.95f)));
+    const ImU32 liqIdleBot = IM_COL32(52, 62, 80, static_cast<int>(255.f * A(0.95f)));
+    const ImU32 liqTalkTop = Mix(talkCol, IM_COL32(255, 255, 255, 255), 0.15f);
+    const ImU32 liqTalkBot = Mix(talkCol, IM_COL32(0, 0, 0, 255), 0.45f);
+
+    ImU32 liqTop = Mix(liqIdleTop, liqTalkTop, talkLevel);
+    ImU32 liqBot = Mix(liqIdleBot, liqTalkBot, talkLevel);
+    liqTop = (liqTop & 0x00ffffff) | (static_cast<ImU32>(255.f * A(0.92f)) << IM_COL32_A_SHIFT);
+    liqBot = (liqBot & 0x00ffffff) | (static_cast<ImU32>(255.f * A(0.92f)) << IM_COL32_A_SHIFT);
+
+    for (int i = 0; i < strips; ++i)
     {
-        dl->AddLine(ImVec2(cx - 0.29f * S, cy - 0.08f * S), ImVec2(cx - 0.29f * S, cy + 0.02f * S), col, th);
-        dl->AddLine(ImVec2(cx + 0.29f * S, cy - 0.08f * S), ImVec2(cx + 0.29f * S, cy + 0.02f * S), col, th);
-        dl->PathArcTo(ImVec2(cx, cy + 0.02f * S), 0.29f * S, 0.f, 3.14159265f, 20);
-        dl->PathStroke(col, false, th);
+        const float sx0 = x0 + sw * static_cast<float>(i);
+        const float sx1 = sx0 + sw + 0.35f;      // tiny overlap, no seams
+        const float mx = sx0 + sw * 0.5f;
+
+        float top, bottom;
+        BoxExtent(mx, x0, y0, x1, y1, r, top, bottom);
+
+        dl->AddRectFilledMultiColor(ImVec2(sx0, top), ImVec2(sx1, bottom), bodyTop, bodyTop, bodyBot, bodyBot);
+
+        if (fillH > 1.f)
+        {
+            const float wave = amp * (0.6f * std::sin(mx * 0.45f + t * 3.2f) + 0.4f * std::sin(mx * 0.9f - t * 2.1f));
+            const float wy = (std::max)(top, fillTop + wave);
+
+            if (wy < bottom)
+                dl->AddRectFilledMultiColor(ImVec2(sx0, wy), ImVec2(sx1, bottom), liqTop, liqTop, liqBot, liqBot);
+        }
     }
 
-    // stem + base
-    dl->AddLine(ImVec2(cx, cy + (style == 2 ? 0.14f : 0.31f) * S), ImVec2(cx, cy + 0.43f * S), col, th);
-    dl->AddLine(ImVec2(cx - 0.15f * S, cy + 0.43f * S), ImVec2(cx + 0.15f * S, cy + 0.43f * S), col, th);
+    // glow while talking
+    if (talkLevel > 0.03f)
+    {
+        for (int i = 1; i <= 3; ++i)
+        {
+            const float g = static_cast<float>(i) * 0.09f * B * (0.7f + 0.3f * pulse);
+            RoundRectStroke(dl, x0 - g, y0 - g, x1 + g, y1 + g, r + g, (talkCol & 0x00ffffff) |
+                (static_cast<ImU32>(255.f * A(0.28f - 0.07f * static_cast<float>(i)) * talkLevel) << IM_COL32_A_SHIFT), th);
+        }
+    }
 
-    // slash when muted
-    if (muted)
-        dl->AddLine(ImVec2(cx - 0.36f * S, cy - 0.40f * S), ImVec2(cx + 0.36f * S, cy + 0.40f * S), col, th);
+    // border: slate -> talk color, muted color when muted
+    {
+        ImU32 border = Mix(borderIdle, talkCol, talkLevel);
+        if (muted) border = toU32(cMuted, 1.f);
+        border = (border & 0x00ffffff) | (static_cast<ImU32>(255.f * A(0.95f)) << IM_COL32_A_SHIFT);
 
-    // equalizer bars left of the icon while transmitting
+        RoundRectStroke(dl, x0 + th * 0.5f, y0 + th * 0.5f, x1 - th * 0.5f, y1 - th * 0.5f, r - th * 0.5f, border, th);
+    }
+
+    // speaking-head icon
+    {
+        ImU32 icon = toU32(cIdle, 1.f);   // stays light while talking (readable on the green liquid)
+        if (muted) icon = toU32(cMuted, 1.f);
+        icon = (icon & 0x00ffffff) | (static_cast<ImU32>(255.f * A(0.97f)) << IM_COL32_A_SHIFT);
+
+        MicroIcon::DrawHeadIcon(dl, cx, cy, B * 0.62f, icon, muted);
+    }
+
+    // equalizer bars left of the box while transmitting (menu option)
     if (PluginConfig::GetIconBars() && talkLevel > 0.03f)
     {
         const float s = S / kBaseIconSize;
-        const float bx0 = vIconX - 30.f * s;
-        const float t = static_cast<float>(GetTickCount() % 1000000) / 1000.f;
-        const ImU32 barCol = IM_COL32(static_cast<int>(channel(cTalk, 16)), static_cast<int>(channel(cTalk, 8)),
-            static_cast<int>(channel(cTalk, 0)), static_cast<int>(230.f * talkLevel * alphaScale));
+        const float bx0 = x0 - 30.f * s;
+        const ImU32 barCol = IM_COL32((cTalk >> 16) & 0xff, (cTalk >> 8) & 0xff, cTalk & 0xff, static_cast<int>(230.f * talkLevel * alphaScale));
 
         for (int i = 0; i < 4; ++i)
         {
-            const float bh = (4.f + (0.5f + 0.5f * sinf(t * 9.f + i * 1.7f)) * 13.f) * s * talkLevel;
-            const float bx = bx0 + i * 5.5f * s;
+            const float bh = (4.f + (0.5f + 0.5f * std::sin(t * 9.f + static_cast<float>(i) * 1.7f)) * 13.f) * s * talkLevel;
+            const float bx = bx0 + static_cast<float>(i) * 5.5f * s;
             dl->AddRectFilled(ImVec2(bx, cy - bh / 2.f), ImVec2(bx + 3.f * s, cy + bh / 2.f), barCol, 1.5f * s);
         }
     }
@@ -487,3 +608,4 @@ float MicroIcon::pendingSize { 0.f };
 bool MicroIcon::pendingMuted { false };
 float MicroIcon::pendingLevel { 0.f };
 float MicroIcon::pendingAlpha { 1.f };
+float MicroIcon::pendingInput { 0.f };

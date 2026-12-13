@@ -720,6 +720,11 @@ int Plugin::GetExportedMicState() noexcept
     return state;
 }
 
+extern "C" __declspec(dllexport) float SvGetInputLevel()
+{
+    return Record::GetInputLevel();
+}
+
 extern "C" __declspec(dllexport) int SvGetMicState()
 {
     return Plugin::GetExportedMicState();

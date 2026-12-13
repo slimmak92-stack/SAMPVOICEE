@@ -40,6 +40,9 @@ public:
     static bool IsShowed() noexcept;
     static void Hide() noexcept;
 
+    // draws the speaking-head icon (resources/micro_passive.png) as an ImGui image, false if the texture is missing
+    static bool DrawHeadIcon(struct ImDrawList* dl, float cx, float cy, float size, unsigned int color, bool slash = false) noexcept;
+
     static void Render() noexcept;
     static void RenderOverlay() noexcept;
     static void SetMenuFrameShared(bool shared) noexcept;
@@ -75,7 +78,7 @@ private:
 
     static bool menuFrameShared;
     static bool pendingValid;
-    static float pendingX, pendingY, pendingSize, pendingLevel, pendingAlpha;
+    static float pendingX, pendingY, pendingSize, pendingLevel, pendingAlpha, pendingInput;
     static bool pendingMuted;
 
     static bool initStatus;
