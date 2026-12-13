@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 #include <util/Logger.h>
 #include <util/GameUtil.h>
@@ -23,6 +24,70 @@
 // mic state comes from Plugin.cpp (not included here: Plugin.h pulls WinSock2.h after windows.h)
 extern "C" int SvGetMicState();
 extern "C" float SvGetInputLevel();
+
+namespace {
+
+// hunger.lua (moonloader) publishes where its first slot is; sampvoice fills that slot with the voice box.
+// Link = "x y size spacing vertical cellH" in moonloader\\config\\sv_voice_link.txt, refreshed twice a second by the script.
+// The file is only trusted while it is fresh, so no script running = normal position.
+bool ReadHudLink(float& x, float& y, float& size)
+{
+    static float cx { 0.f }, cy { 0.f }, csize { 0.f };
+    static bool cvalid { false };
+    static DWORD lastCheck { 0 };
+    static char path[MAX_PATH] { 0 };
+
+    const DWORD now = GetTickCount();
+
+    if (path[0] == '\0')
+    {
+        char exe[MAX_PATH] { 0 };
+        if (GetModuleFileNameA(nullptr, exe, MAX_PATH) == 0) return false;
+
+        char* slash = std::strrchr(exe, '\\');
+        if (slash == nullptr) return false;
+        *(slash + 1) = '\0';
+
+        std::snprintf(path, sizeof(path), "%smoonloader\\config\\sv_voice_link.txt", exe);
+    }
+
+    if (lastCheck == 0 || now - lastCheck >= 250)
+    {
+        lastCheck = now;
+        cvalid = false;
+
+        WIN32_FILE_ATTRIBUTE_DATA info;
+        if (GetFileAttributesExA(path, GetFileExInfoStandard, &info))
+        {
+            FILETIME sysTime;
+            GetSystemTimeAsFileTime(&sysTime);
+
+            ULARGE_INTEGER a, b;
+            a.LowPart = sysTime.dwLowDateTime;            a.HighPart = sysTime.dwHighDateTime;
+            b.LowPart = info.ftLastWriteTime.dwLowDateTime; b.HighPart = info.ftLastWriteTime.dwHighDateTime;
+
+            // fresh = written in the last 3 seconds (100 ns units)
+            if (a.QuadPart >= b.QuadPart && a.QuadPart - b.QuadPart < 30000000ull)
+            {
+                if (FILE* const file = std::fopen(path, "r"))
+                {
+                    float px, py, psize;
+                    if (std::fscanf(file, "%f %f %f", &px, &py, &psize) == 3 && psize >= 10.f && psize <= 400.f)
+                    {
+                        cx = px; cy = py; csize = psize;
+                        cvalid = true;
+                    }
+                    std::fclose(file);
+                }
+            }
+        }
+    }
+
+    x = cx; y = cy; size = csize;
+    return cvalid;
+}
+
+}
 
 bool MicroIcon::Init(IDirect3DDevice9* const pDevice, const Resource& rPassiveIcon,
     const Resource& rActiveIcon, const Resource& rMutedIcon) noexcept
@@ -54,6 +119,14 @@ bool MicroIcon::Init(IDirect3DDevice9* const pDevice, const Resource& rPassiveIc
     {
         PluginConfig::SetMicroLoaded(true);
         MicroIcon::ResetConfigs();
+    }
+
+    // tell hunger.lua that sampvoice is here (it keeps the first slot of its row free); set once per process
+    static bool atomSet { false };
+    if (!atomSet)
+    {
+        atomSet = true;
+        GlobalAddAtomA("SAMPVOICE_HUD_LINK");
     }
 
     MicroIcon::initStatus = true;
@@ -166,7 +239,10 @@ void MicroIcon::Render() noexcept
     float vIconX = PluginConfig::GetMicroIconPositionX();
     float vIconY = PluginConfig::GetMicroIconPositionY();
 
-    if (vIconX < 0.f || vIconY < 0.f)
+    float linkX { 0.f }, linkY { 0.f }, linkSize { 0.f };
+    const bool linked = ReadHudLink(linkX, linkY, linkSize);
+
+    if (!linked && (vIconX < 0.f || vIconY < 0.f))
     {
         CRect radarRect;
 
@@ -182,8 +258,19 @@ void MicroIcon::Render() noexcept
         vIconY = radarRect.top - (vIconPadding + vIconSize / 2.f);
     }
 
-    vIconX -= vIconSize / 2.f;
-    vIconY -= vIconSize / 2.f;
+    if (linked)
+    {
+        // sit exactly in the slot hunger.lua reserved: same box size, same top-left corner
+        vIconSize = linkSize / 1.15f;                       // DrawShapes draws the box at 1.15 x icon size
+        vIconX = linkX + (linkSize - vIconSize) * 0.5f;
+        vIconY = linkY + (linkSize - vIconSize) * 0.5f;
+    }
+    else
+    {
+        vIconX -= vIconSize / 2.f;
+        vIconY -= vIconSize / 2.f;
+    }
+    MicroIcon::pendingLinked = linked;
 
     static bool firstRenderLogged { false };
     if (!firstRenderLogged)
@@ -434,11 +521,11 @@ void MicroIcon::DrawShapes() noexcept
         if (muted) icon = toU32(cMuted, 1.f);
         icon = (icon & 0x00ffffff) | (static_cast<ImU32>(255.f * A(0.97f)) << IM_COL32_A_SHIFT);
 
-        MicroIcon::DrawHeadIcon(dl, cx, cy, B * 0.62f, icon, muted);
+        MicroIcon::DrawHeadIcon(dl, cx, cy, B * (MicroIcon::pendingLinked ? 0.52f : 0.62f), icon, muted);
     }
 
     // equalizer bars left of the box while transmitting (menu option)
-    if (PluginConfig::GetIconBars() && talkLevel > 0.03f)
+    if (!MicroIcon::pendingLinked && PluginConfig::GetIconBars() && talkLevel > 0.03f)
     {
         const float s = S / kBaseIconSize;
         const float bx0 = x0 - 30.f * s;
@@ -609,3 +696,4 @@ bool MicroIcon::pendingMuted { false };
 float MicroIcon::pendingLevel { 0.f };
 float MicroIcon::pendingAlpha { 1.f };
 float MicroIcon::pendingInput { 0.f };
+bool MicroIcon::pendingLinked { false };

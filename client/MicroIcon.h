@@ -80,6 +80,7 @@ private:
     static bool pendingValid;
     static float pendingX, pendingY, pendingSize, pendingLevel, pendingAlpha, pendingInput;
     static bool pendingMuted;
+    static bool pendingLinked;
 
     static bool initStatus;
     static bool showStatus;

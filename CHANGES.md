@@ -1,3 +1,9 @@
+# hunger.lua link
+- Voice box follows the FiveM HUD (hunger.lua): same box size, sits in the first slot of the row, keeps vertical mode and
+  auto-align. Lua keeps the slot free only while sampvoice.dll is loaded (atom SAMPVOICE_HUD_LINK) and writes the slot to
+  moonloader/config/sv_voice_link.txt twice a second. File older than 3 s = no hunger.lua = normal position.
+- Use the patched hunger.lua together with the new sampvoice.dll.
+
 # Voice box + head icon (from Hud-Like-FiveM)
 - Mic icon is now the speaking-head icon (resources/micro_*.png replaced, smoothed to 128x128).
 - MicroIcon is now the FiveM-style voice box: rounded dark box, 2px border, liquid fill that follows your REAL mic level
