@@ -30,6 +30,24 @@ namespace {
 // hunger.lua (moonloader) publishes where its first slot is; sampvoice fills that slot with the voice box.
 // Link = "x y size spacing vertical cellH" in moonloader\\config\\sv_voice_link.txt, refreshed twice a second by the script.
 // The file is only trusted while it is fresh, so no script running = normal position.
+// Other scripts (full screen map, menus, wheels...) hide the voice box by holding the global atom SAMPVOICE_HIDE while their UI is
+// open (atoms are ref counted, so several scripts can hold it at once). GPSRADAR_BIGMAP_OPEN counts too.
+bool OverlayWantsIconHidden()
+{
+    static bool hide { false };
+    static DWORD lastCheck { 0 };
+
+    const DWORD now = GetTickCount();
+
+    if (lastCheck == 0 || now - lastCheck >= 100)
+    {
+        lastCheck = now;
+        hide = GlobalFindAtomA("SAMPVOICE_HIDE") != 0 || GlobalFindAtomA("GPSRADAR_BIGMAP_OPEN") != 0;
+    }
+
+    return hide;
+}
+
 bool ReadHudLink(float& x, float& y, float& size)
 {
     static float cx { 0.f }, cy { 0.f }, csize { 0.f };
@@ -228,6 +246,12 @@ void MicroIcon::Render() noexcept
 
     if (!MicroIcon::showStatus)
         return;
+
+    if (OverlayWantsIconHidden())
+    {
+        MicroIcon::pendingValid = false;
+        return;
+    }
 
     float vIconSize { 0.f };
 

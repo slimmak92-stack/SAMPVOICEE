@@ -1,3 +1,8 @@
+# Mic icon hides under other scripts' UI
+- Voice box no longer pops up on top of full screen script UIs (map, menus, wheels). A script holds the global atom
+  SAMPVOICE_HIDE while its UI is open (see sv_hide.lua) and the icon hides; atom is ref counted so several scripts work together.
+  GPSRADAR_BIGMAP_OPEN hides it too.
+
 # Toggle talk + hunger.lua PNG mic icon
 - New option "Toggle talk" (menu -> microphone tab): press the voice key once to start talking, press again to stop. No holding.
   Key repeat is ignored, real key release is ignored, typing in the chat box does not flip the mic, switching the option
