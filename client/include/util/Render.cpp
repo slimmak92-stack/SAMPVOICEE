@@ -381,11 +381,16 @@ HRESULT __stdcall Render::IDirect3DDevice9Hook::Present(CONST RECT* const pSourc
 
 HRESULT __stdcall Render::IDirect3DDevice9Hook::QueryInterface(REFIID riid, VOID** const ppvObj) noexcept
 {
+    if (ppvObj == nullptr) return E_POINTER;
+
     *ppvObj = nullptr;
 
     const auto hResult = this->pOrigInterface->QueryInterface(riid, ppvObj);
 
-    if (SUCCEEDED(hResult)) *ppvObj = this;
+    // Only hand out our wrapper for the interface it really implements. Returning it for any other
+    // IID (e.g. IDirect3DDevice9Ex asked by a graphics mod) gives the caller a wrong vtable -> corruption/crash.
+    if (SUCCEEDED(hResult) && (riid == __uuidof(IUnknown) || riid == __uuidof(IDirect3DDevice9)))
+        *ppvObj = this;
 
     return hResult;
 }
@@ -1131,11 +1136,16 @@ Render::IDirect3D9Hook::~IDirect3D9Hook() noexcept
 
 HRESULT __stdcall Render::IDirect3D9Hook::QueryInterface(REFIID riid, VOID** const ppvObj) noexcept
 {
+    if (ppvObj == nullptr) return E_POINTER;
+
     *ppvObj = nullptr;
 
     const auto hResult = this->pOrigInterface->QueryInterface(riid, ppvObj);
 
-    if (SUCCEEDED(hResult)) *ppvObj = this;
+    // Only hand out our wrapper for the interface it really implements. Returning it for any other
+    // IID (e.g. IDirect3DDevice9Ex asked by a graphics mod) gives the caller a wrong vtable -> corruption/crash.
+    if (SUCCEEDED(hResult) && (riid == __uuidof(IUnknown) || riid == __uuidof(IDirect3DDevice9)))
+        *ppvObj = this;
 
     return hResult;
 }
