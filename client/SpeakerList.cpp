@@ -12,6 +12,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <cstdint>
 #include <string>
 #include <algorithm>
 
@@ -25,6 +26,55 @@
 
 #include "PluginConfig.h"
 #include "MicroIcon.h"
+
+namespace
+{
+    // Player names come from samp.dll through version dependent function addresses. When such a call returns
+    // a wrong or dangling pointer, ImGui used to print raw process memory (long unreadable text dumps that
+    // filled the screen while talking). Copy the name out with a hard limit and accept only a valid SA-MP nickname
+    // (1-24 chars from 0-9 a-z A-Z [ ] ( ) $ @ . _ =), otherwise return an empty string.
+    bool ReadRawName(const char* const src, char (&buf)[25]) noexcept
+    {
+        buf[0] = '\0';
+
+        if (reinterpret_cast<std::uintptr_t>(src) < 0x10000u)
+            return false;
+
+        __try
+        {
+            for (int i = 0; i < 25; ++i)
+            {
+                const char c = src[i];
+                buf[i] = c;
+                if (c == '\0') return i > 0;
+            }
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            return false;
+        }
+
+        return false; // no terminator within 24 chars -> not a nickname
+    }
+
+    std::string SafeName(const char* const src) noexcept
+    {
+        char buf[25] {};
+
+        if (!ReadRawName(src, buf))
+            return {};
+
+        for (const char* c = buf; *c != '\0'; ++c)
+        {
+            const bool ok = (*c >= '0' && *c <= '9') || (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') ||
+                            *c == '[' || *c == ']' || *c == '(' || *c == ')' || *c == '$' || *c == '@' ||
+                            *c == '.' || *c == '_' || *c == '=';
+            if (!ok) return {};
+        }
+
+        return std::string(buf);
+    }
+}
 
 // exported by Plugin.cpp (declared here: Plugin.h pulls WinSock2.h after windows.h)
 extern "C" int SvGetMicState();
@@ -296,7 +346,7 @@ void SpeakerList::RenderClassic()
         {
             if (curTextLine >= kBaseLinesCount) break;
 
-            if (const auto playerName = pPlayerPool->GetName(playerId); playerName != nullptr)
+            if (const std::string playerName = SafeName(pPlayerPool->GetName(playerId)); !playerName.empty())
             {
                 if (!SpeakerList::playerStreams[playerId].empty())
                 {
@@ -360,7 +410,7 @@ void SpeakerList::RenderClassic()
 
                     ImGui::NextColumn();
 
-                    ImGui::TextColored(color, "%s (%hu)", playerName, playerId);
+                    ImGui::TextColored(color, "%s (%hu)", playerName.c_str(), playerId);
 
                     ImGui::NextColumn();
 
@@ -455,8 +505,8 @@ void SpeakerList::RenderModern()
 
     for (WORD playerId { 0 }; playerId < MAX_PLAYERS; ++playerId)
     {
-        const auto playerName = pPlayerPool->GetName(playerId);
-        if (playerName == nullptr) continue;
+        const std::string playerName = SafeName(pPlayerPool->GetName(playerId));
+        if (playerName.empty()) continue;
 
         Row row { playerId, false, false, 1.f, -1.f, playerName, {}, 0 };
 
@@ -514,9 +564,9 @@ void SpeakerList::RenderModern()
 
     if (hud.showSelf && (talking || talkLevel > 0.05f))
     {
-        const char* selfName = pPlayerPool->GetLocalPlayerName();
+        const std::string selfName = SafeName(pPlayerPool->GetLocalPlayerName());
 
-        Row self { 0xffff, true, talking, talking ? 1.f : talkLevel, 0.f, selfName != nullptr ? selfName : "You", {}, 0 };
+        Row self { 0xffff, true, talking, talking ? 1.f : talkLevel, 0.f, selfName.empty() ? std::string("You") : selfName, {}, 0 };
         if (channelName[0] != '\0') self.tags.push_back({ 0, channelName });
 
         rows.insert(rows.begin(), std::move(self));
